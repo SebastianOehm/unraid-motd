@@ -411,8 +411,72 @@ system-drives:
 | `--preview` | | Render the output even when not running in a terminal (used by the settings page). |
 | `--width <n>` | | Width used for `--preview`, and for `--no-color` when not attached to a terminal. Default 80. In all other cases the terminal width is used. |
 | `--no-color` | `NO_COLOR` | Print the output without color codes, including the header banner. Status words and table borders are still printed. The flag also renders when `motd` is not attached to a terminal, for example from cron, a script or `ssh tower motd --no-color`. `NO_COLOR` (see [no-color.org](https://no-color.org)) turns color off with any non-empty value, but it does not make `motd` print without a terminal. |
+| `--json` | | Print the module results as JSON instead of tables, also when not attached to a terminal. See [JSON output](#json-output). |
 | `--hide-unavailable` | `HIDE_UNAVAILABLE` | Hide modules that cannot read their data instead of showing "Unavailable". |
 | `--debug` | `DEBUG` | Print debug log and timing of each module to stderr. |
 | `--log-level <level>` | `LOG_LEVEL` | Log level (for example `info`, `warn`, `error`). Logs are only printed together with `--debug`. |
 
-Without `--preview`, `--no-color` or `--dump-config`, `motd` prints nothing when it is not attached to a terminal, so it does not disturb scripts or `scp`.
+Without `--preview`, `--no-color`, `--json` or `--dump-config`, `motd` prints nothing when it is not attached to a terminal, so it does not disturb scripts or `scp`.
+
+## JSON output
+
+`motd --json` prints the results of the modules in `display` as JSON, for example for Home Assistant or a script. It uses the same config file, but differs from the terminal output in these points:
+
+- Every module lists all its rows, even with `warnings_only: true`. Containers and VMs in `ignore` or `ignore_stopped` are still left out.
+- There is no header banner and no color codes. `--width` and `--no-color` have no effect, and `NO_COLOR` does not change the statuses.
+- `--check-config` and `--dump-config` take precedence over `--json`.
+- `--hide-unavailable` works the same way as in the terminal.
+
+```json
+{
+  "hostname": "Tower",
+  "time": "2026-12-09T15:45:33+01:00",
+  "status": "warning",
+  "modules": {
+    "networks": {
+      "title": "Networks",
+      "status": null,
+      "rows": [
+        { "label": "br0", "values": ["192.168.178.73/24"], "status": null }
+      ]
+    },
+    "user-drives": {
+      "title": "User Drives",
+      "status": "warning",
+      "status_text": "Warning",
+      "rows": [
+        { "label": "/mnt/cache", "values": ["81%", "2.86 TB used out of 3.51 TB"], "status": "warning" }
+      ]
+    }
+  }
+}
+```
+
+| Field | Description |
+| --- | --- |
+| `hostname` | Host name of the server. |
+| `time` | Time of the run, RFC 3339 with the server's time zone. |
+| `status` | Worst status of all modules: `ok`, `warning` or `critical`. Modules with a `null` status are not counted, and `ok` is used when no module has a status. |
+| `modules` | One entry per module, keyed by its name in `display` (for example `docker`, `user-drives`). A module that is skipped in the terminal, for example `vms` with the VM service disabled, is missing here too. |
+| `modules.<name>.title` | Module title as shown in the terminal, without the status. Empty for `sysinfo`. |
+| `modules.<name>.status` | `ok`, `warning`, `critical`, or `null` for a module that has no status (`networks`). It matches the [status level](#status-levels) in the title, so "Unavailable", "Timed out" and "Not checked" are `warning`. `sysinfo` has no status in its title: it is the worst of its rows, or `ok`. |
+| `modules.<name>.status_text` | The status word as shown, for example `OK`, `Warning`, `Unavailable` or `Timed out`. Left out when the title has no status. |
+| `modules.<name>.rows` | The table rows. `label` is the first column, `values` are the other columns as displayed (strings such as `"81%"`, not numbers). A value with several lines, such as the IPv4 and IPv6 addresses of a network interface, contains a line break. |
+| `modules.<name>.rows[].status` | Status of the row, from its color, or `null` when the row is not colored (for example healthy `sysinfo` values). |
+| `modules.<name>.error` | Error the module reported, only present when there is one. |
+
+A Home Assistant [command line sensor](https://www.home-assistant.io/integrations/command_line/) can read it over SSH. Home Assistant needs an SSH key that is allowed to log in to the server:
+
+```yaml
+command_line:
+  - sensor:
+      name: Tower status
+      command: "ssh -i /config/.ssh/id_ed25519 -o StrictHostKeyChecking=accept-new root@tower motd --json"
+      value_template: "{{ value_json.status }}"
+      json_attributes:
+        - modules
+      scan_interval: 300
+      command_timeout: 30
+```
+
+The state is the overall status, and each module is available as an attribute, for example `{{ state_attr('sensor.tower_status', 'modules')['user-drives'].status }}`. With many containers the `modules` attribute can be larger than the 16 KB Home Assistant's recorder stores. The sensor still works then, only the attribute is left out of the history.

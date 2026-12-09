@@ -11,7 +11,8 @@ type TableConfig interface {
 }
 
 func GetTableWriter(tableConf TableConfig) table.Writer {
-	outputTable := table.NewWriter()
+	// Records the cells for JSON output, see RenderTable
+	outputTable := &recordingWriter{Writer: table.NewWriter()}
 	outputTable.SetStyle(table.StyleLight)
 	outputTable.SetColumnConfigs([]table.ColumnConfig{
 		{Number: 1, Align: text.AlignRight},
@@ -30,7 +31,11 @@ func GetTableWriter(tableConf TableConfig) table.Writer {
 	return outputTable
 }
 
+// RenderTable renders the table with its title, or returns its JSON in JSONMode
 func RenderTable(outputTable table.Writer, title string) string {
+	if JSONMode {
+		return renderJSON(outputTable, title, 0)
+	}
 	if outputTable.Length() == 0 {
 		outputTable.AppendRow([]interface{}{title})
 		outputTable.SetColumnConfigs([]table.ColumnConfig{
@@ -41,4 +46,14 @@ func RenderTable(outputTable table.Writer, title string) string {
 	}
 
 	return outputTable.Render()
+}
+
+// RenderTableOK is RenderTable for modules that check thresholds but leave healthy values uncolored (sysinfo):
+// in JSONMode the module status is ok instead of null when no row is colored. The terminal output is the same.
+func RenderTableOK(outputTable table.Writer, title string) string {
+	if JSONMode {
+		return renderJSON(outputTable, title, 1)
+	}
+
+	return RenderTable(outputTable, title)
 }
