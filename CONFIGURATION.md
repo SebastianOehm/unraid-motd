@@ -14,7 +14,7 @@ The configuration can also be edited in the webGUI under **Settings → MOTD**, 
 
 ## Full default configuration
 
-This is the configuration used when no `config.yaml` exists. Modules that are not listed in `global.display` (`compose`, `vms`, `ups`, `gpu`, `updates`) are not run, but their options are shown here with their defaults.
+This is the configuration used when no `config.yaml` exists. Modules that are not listed in `global.display` (`compose`, `vms`, `ups`, `gpu`, `updates`, `notifications`) are not run, but their options are shown here with their defaults.
 
 ```yaml
 global:
@@ -64,6 +64,9 @@ updates:
   check_os: true
   check_plugins: true
   check_docker: true
+  ignore: []
+notifications:
+  max_shown: 5
   ignore: []
 sysinfo:
   border: false
@@ -141,6 +144,7 @@ Available module names:
 | `ups` | [UPS (NUT)](#ups) | `ups` |
 | `gpu` | [NVIDIA GPUs](#gpu) | `gpu` |
 | `updates` | [Pending updates](#updates) | `updates` |
+| `notifications` | [Unread notifications](#notifications) | `notifications` |
 | `services` | [Services](#services) | `services` |
 | `networks` | [Network interfaces](#network) | `network` (singular) |
 | `user-drives` | [User drives](#user-drives-and-system-drives) | `user-drives` |
@@ -346,6 +350,34 @@ updates:
   ignore: [community.applications]
 ```
 
+### `notifications`
+
+Shows the unread Unraid notifications, the ones behind the bell in the webGUI (opt-in, add `notifications` to `display`). motd only reads them, it never marks them as read.
+
+Each notification is one row with its event, its age (`45s`, `5m`, `3h`, `2d`) and its subject, newest first. The `Notice [TOWER] - ` prefix of Unraid's own subjects (also `Warning` and `Alert`) is left out, the color of the age and subject already shows the importance: red for alerts, yellow for warnings, green for normal notifications. The title is Critical when an alert is unread, Warning when a warning is unread, and OK otherwise.
+
+- With `warnings_only` (the global default), normal notifications are hidden, so only warnings and alerts are listed. Normal notifications never change the title.
+- At most `max_shown` rows are listed. If more notifications would be listed, a last row `+N more` follows, colored like the worst of the ones left out.
+- With `warnings_only: false` and nothing to list (no unread notifications, or all of them in `ignore`), a row `Unread none` is shown. With `warnings_only: true` only the title is shown then.
+- With a fixed `table_width`, a long subject is wrapped to the next line instead of being cut off.
+
+The notifications are read from the `unread` folder of the notification path in Unraid's `/boot/config/plugins/dynamix/dynamix.cfg` (section `[notify]`, key `path`), by default `/tmp/notifications/unread`. Notifications Unraid hides (file mode `0400`) are skipped, as are files that do not end in `.notify`, cannot be read, or have neither an event nor a subject. Control characters such as terminal escape codes are removed from the event and subject, since any plugin or script can create a notification. The module shows "Unavailable" when the folder cannot be read. This counts as unavailable, so `--hide-unavailable` hides it.
+
+| Option | Type | Default | Description |
+| --- | --- | --- | --- |
+| `max_shown` | int | `5` | Maximum number of notification rows. `0` lists no notifications, only the `+N more` row if there are any. A negative value counts as `0`. |
+| `ignore` | list of strings | `[]` | Event names (the first column, for example `Nvidia Driver`, exact and case-sensitive) that are never shown and do not count for the title. |
+
+```yaml
+global:
+  display:
+    - [sysinfo]
+    - [docker, notifications]
+notifications:
+  max_shown: 3
+  ignore: [Nvidia Driver]
+```
+
 ### `services`
 
 Checks system services by running `/etc/rc.d/rc.<name> status`. A service that is not running is shown in red and makes the module Critical. With `warnings_only`, running services are hidden.
@@ -422,7 +454,7 @@ Without `--preview`, `--no-color`, `--json` or `--dump-config`, `motd` prints no
 
 `motd --json` prints the results of the modules in `display` as JSON, for example for Home Assistant or a script. It uses the same config file, but differs from the terminal output in these points:
 
-- Every module lists all its rows, even with `warnings_only: true`. Containers and VMs in `ignore` or `ignore_stopped` are still left out.
+- Every module lists all its rows, even with `warnings_only: true`. Containers, VMs and notifications in `ignore` or `ignore_stopped` are still left out.
 - There is no header banner and no color codes. `--width` and `--no-color` have no effect, and `NO_COLOR` does not change the statuses.
 - `--check-config` and `--dump-config` take precedence over `--json`.
 - `--hide-unavailable` works the same way as in the terminal.

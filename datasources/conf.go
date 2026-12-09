@@ -2,20 +2,21 @@ package datasources
 
 // Conf is the combined config struct, defines YAML file
 type Conf struct {
-	ConfGlobal   `yaml:"global"`
-	Header       ConfHeader   `yaml:"header"`
-	CPU          ConfTempCPU  `yaml:"cpu"`
-	Docker       ConfDocker   `yaml:"docker"`
-	Compose      ConfCompose  `yaml:"compose"`
-	VMs          ConfVMs      `yaml:"vms"`
-	UPS          ConfUPS      `yaml:"ups"`
-	GPU          ConfGPU      `yaml:"gpu"`
-	Updates      ConfUpdates  `yaml:"updates"`
-	SysInfo      ConfSysInfo  `yaml:"sysinfo"`
-	UserDrives   ConfDrives   `yaml:"user-drives"`
-	SystemDrives ConfDrives   `yaml:"system-drives"`
-	Networks     ConfNet      `yaml:"network"`
-	Services     ConfServices `yaml:"services"`
+	ConfGlobal    `yaml:"global"`
+	Header        ConfHeader        `yaml:"header"`
+	CPU           ConfTempCPU       `yaml:"cpu"`
+	Docker        ConfDocker        `yaml:"docker"`
+	Compose       ConfCompose       `yaml:"compose"`
+	VMs           ConfVMs           `yaml:"vms"`
+	UPS           ConfUPS           `yaml:"ups"`
+	GPU           ConfGPU           `yaml:"gpu"`
+	Updates       ConfUpdates       `yaml:"updates"`
+	Notifications ConfNotifications `yaml:"notifications"`
+	SysInfo       ConfSysInfo       `yaml:"sysinfo"`
+	UserDrives    ConfDrives        `yaml:"user-drives"`
+	SystemDrives  ConfDrives        `yaml:"system-drives"`
+	Networks      ConfNet           `yaml:"network"`
+	Services      ConfServices      `yaml:"services"`
 }
 
 // Init a config with sane default values
@@ -41,6 +42,7 @@ func (c *Conf) Init() {
 	c.UPS.Init()
 	c.GPU.Init()
 	c.Updates.Init()
+	c.Notifications.Init()
 	c.SysInfo.Init()
 	c.UserDrives.Init()
 	c.SystemDrives.Init()
