@@ -8,8 +8,6 @@ import (
 	"github.com/docker/docker/api/types"
 	"github.com/docker/docker/api/types/container"
 	"github.com/docker/docker/client"
-
-	"github.com/SebastianOehm/unraid-motd/utils"
 )
 
 const (
@@ -60,8 +58,7 @@ func GetDocker(channel chan<- SourceReturn, conf *Conf) {
 	containers, err = getDockerContainers(sourceConf.checks())
 
 	if err != nil {
-		t := GetTableWriter(sourceConf)
-		returnData.Content = RenderTable(t, "Docker: "+utils.Warn("Unavailable"))
+		returnData.Content, returnData.Error = unavailable(sourceConf, "Docker", "docker", err)
 	} else {
 		returnData.Content = containers.getContent(sourceConf.Ignore, sourceConf.IgnoreStopped, *sourceConf.WarnOnly, sourceConf)
 	}

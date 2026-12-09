@@ -32,18 +32,28 @@ func GetNetworks(channel chan<- SourceReturn, conf *Conf) {
 	returnData.Content, returnData.Error = getNetworkInterfaces(&sourceConf)
 }
 
+// hiddenInterface reports whether an interface is left out: loopback, Docker
+// bridges (br-*, docker0), container veth pairs and the VM bridge vnet0
+func hiddenInterface(name string) bool {
+	switch name {
+	case "lo", "docker0", "vnet0":
+		return true
+	}
+
+	return strings.HasPrefix(name, "br-") || strings.HasPrefix(name, "veth")
+}
+
 func getNetworkInterfaces(sourceConf *ConfNet) (content string, err error) {
 	outputTable := GetTableWriter(sourceConf)
 
-	deviceIgnore := []string{"lo", "br-", "veth", "docker0", "vnet0"}
 	nets, err := net.Interfaces()
+	if err != nil {
+		return unavailable(sourceConf, "Networks", "networks", err)
+	}
 
-INTERFACES:
 	for _, net := range nets {
-		for _, s := range deviceIgnore {
-			if strings.Contains(net.Name, s) {
-				continue INTERFACES
-			}
+		if hiddenInterface(net.Name) {
+			continue
 		}
 
 		if len(net.Addrs) == 0 {

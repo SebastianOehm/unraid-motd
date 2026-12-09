@@ -25,7 +25,7 @@ func getSystemDriveUsage(sourceConf *ConfDrives) (content string, err error) {
 
 	parts, err := disk.Partitions(true)
 	if err != nil {
-		err = &ModuleNotAvailable{"drives", err}
+		content, err = unavailable(sourceConf, "System Drives", "system-drives", err)
 
 		return
 	}

@@ -69,9 +69,10 @@ func TestBuildJSON(t *testing.T) {
 		"sysinfo":  {Content: moduleJSON("", "ok")},
 		"docker":   {Content: moduleJSON("Docker", "critical")},
 		"networks": {Content: moduleJSON("Networks", "")},
-		"ups":      {Content: moduleJSON("UPS", "warning"), Error: unavailable},
-		"empty":    {Content: ""},
-		"broken":   {Content: "not json"},
+		// What an unavailable module returns: "UPS: Unavailable" plus a *ModuleNotAvailable
+		"ups":    {Content: `{"title":"UPS","status":"warning","status_text":"Unavailable","rows":[]}`, Error: unavailable},
+		"empty":  {Content: ""},
+		"broken": {Content: "not json"},
 	}
 	order := []string{"sysinfo", "docker", "networks", "ups", "empty", "broken", "missing"}
 
@@ -88,6 +89,9 @@ func TestBuildJSON(t *testing.T) {
 		if _, ok := out.Modules[name]; ok {
 			t.Errorf("module %s should be left out", name)
 		}
+	}
+	if got := out.Modules["ups"].StatusText; got != "Unavailable" {
+		t.Errorf("ups status_text = %q", got)
 	}
 	if got := out.Modules["ups"].Error; got != unavailable.Error() {
 		t.Errorf("ups error = %q", got)

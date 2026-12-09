@@ -69,7 +69,7 @@ display:
 
 ### Docker Compose
 
-Reports the status of docker-compose stacks managed by the [Compose Manager](https://forums.unraid.net/topic/114415-plugin-docker-compose-manager/) plugin. Stacks are read from disk rather than from running containers, so a stack that has been fully stopped with `docker compose down` (which removes its containers) is still reported as stopped, unlike the `docker` module.
+Reports the status of docker-compose stacks managed by the [Compose Manager](https://forums.unraid.net/topic/114415-plugin-docker-compose-manager/) plugin. Stacks are read from disk rather than from running containers, so a stack that has been fully stopped with `docker compose down` (which removes its containers) is still reported as stopped, unlike the `docker` module. A stack stopped with `docker compose stop` (all containers exited) counts as stopped too.
 
 - `projects_path` directory containing one subdirectory per compose stack, default `/boot/config/plugins/compose.manager/projects`
 - `ignore` list of ignored stack names

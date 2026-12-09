@@ -111,9 +111,7 @@ func GetGPU(channel chan<- SourceReturn, conf *Conf) {
 
 	gpus, err := queryGPUs(path)
 	if err != nil {
-		log.Debugf("Could not query GPUs: %v", err)
-		t := GetTableWriter(sourceConf)
-		returnData.Content = RenderTable(t, "GPU: "+utils.Warn("Unavailable"))
+		returnData.Content, returnData.Error = unavailable(sourceConf, "GPU", "gpu", err)
 
 		return
 	}

@@ -261,9 +261,9 @@ docker:
 
 ### `compose`
 
-Reports docker-compose stacks managed by the [Compose Manager](https://forums.unraid.net/topic/114415-plugin-docker-compose-manager/) plugin (opt-in, add `compose` to `display`). Stacks are read from disk instead of from running containers, so a stack stopped with `docker compose down` (which removes its containers) is still reported as stopped. A stack where only some containers run is a warning.
+Reports docker-compose stacks managed by the [Compose Manager](https://forums.unraid.net/topic/114415-plugin-docker-compose-manager/) plugin (opt-in, add `compose` to `display`). Stacks are read from disk instead of from running containers, so a stack stopped with `docker compose down` (which removes its containers) is still reported as stopped. A stack stopped with `docker compose stop` (all containers exited) counts as stopped too. A stack where only some containers run is a warning.
 
-Each stack shows one status. If several apply, the worst one wins, in this order: `exited` (no containers), `restart loop: <services>`, `partial`, `unhealthy: <services>`, `running`. The services are named by their compose service (or the container name if the label is missing), sorted and separated by commas. The health and restart loop checks work as described for the [`docker`](#docker) module.
+Each stack shows one status. If several apply, the worst one wins, in this order: `exited` (no containers, or every container exited or never started), `restart loop: <services>`, `partial`, `unhealthy: <services>`, `running`. The services are named by their compose service (or the container name if the label is missing), sorted and separated by commas. The health and restart loop checks work as described for the [`docker`](#docker) module.
 
 | Option | Type | Default | Description |
 | --- | --- | --- | --- |
@@ -399,7 +399,7 @@ services:
 
 ### `network`
 
-Lists network interfaces with their IP addresses. Loopback, Docker bridges (`br-`, `docker0`), `veth` and `vnet0` interfaces are hidden, as are interfaces without an address of the selected type. This module has no status, so `warnings_only` has no effect. Add it to `display` as `networks`.
+Lists network interfaces with their IP addresses. Loopback (`lo`), Docker bridges (`br-*`, `docker0`), `veth*` and `vnet0` interfaces are hidden, as are interfaces without an address of the selected type. Shows "Unavailable" when the interfaces cannot be listed. This module has no status, so `warnings_only` has no effect. Add it to `display` as `networks`.
 
 | Option | Type | Default | Description |
 | --- | --- | --- | --- |
@@ -413,7 +413,7 @@ Show disk usage per mount point, with the used percentage and used/total size.
 - `user-drives` covers the array disks and pools (file systems `vfat`, `xfs`, `btrfs` and `zfs`), without the system mounts below.
 - `system-drives` covers `/boot`, `/var/log` and `/var/lib/docker`.
 
-Mounts of the same device (for example bind mounts) are shown once.
+Mounts of the same device (for example bind mounts) are shown once. A mount whose usage cannot be read (for example a stale or just unmounted one) is left out. The module shows "Unavailable" when the mount table cannot be read.
 
 | Option | Type | Default | Description |
 | --- | --- | --- | --- |

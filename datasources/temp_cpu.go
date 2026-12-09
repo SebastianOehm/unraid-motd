@@ -1,6 +1,7 @@
 package datasources
 
 import (
+	"errors"
 	"fmt"
 	"regexp"
 	"sort"
@@ -21,6 +22,9 @@ func (c *ConfTempCPU) Init() {
 	c.ConfBaseWarn.Init()
 }
 
+// errNoCPUTemp is returned (wrapped in ModuleNotAvailable) when no coretemp or k10temp sensor is found
+var errNoCPUTemp = errors.New("no CPU temperature sensors found")
+
 // GetCPUTemp returns CPU core temps using gopsutil or parsing sensors output
 func GetCPUTemp(channel chan<- SourceReturn, conf *Conf) {
 	sourceConf := conf.CPU
@@ -35,13 +39,11 @@ func GetCPUTemp(channel chan<- SourceReturn, conf *Conf) {
 	var err error
 	tempMap, isZen, err = cpuTempGopsutil()
 
-	if err != nil {
-		log.Warnf("[cpu] temperature read error: %v", err)
-	}
-
 	if len(tempMap) == 0 {
-		outputTable := GetTableWriter(sourceConf)
-		returnData.Content = RenderTable(outputTable, "CPU Temp: "+utils.Warn("Unavailable"))
+		if err == nil {
+			err = errNoCPUTemp
+		}
+		returnData.Content, returnData.Error = unavailable(sourceConf, "CPU Temp", "cpu", err)
 	} else {
 		returnData.Content = formatCPUTemps(tempMap, isZen, &sourceConf)
 	}
