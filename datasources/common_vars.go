@@ -99,6 +99,7 @@ var modules = map[string]moduleDef{
 	"ups":           {GetUPS, func(c *Conf) ConfBase { return c.UPS.ConfBase }, "UPS"},
 	"gpu":           {GetGPU, func(c *Conf) ConfBase { return c.GPU.ConfBase }, "GPU"},
 	"updates":       {GetUpdates, func(c *Conf) ConfBase { return c.Updates.ConfBase }, "Updates"},
+	"notifications": {GetNotifications, func(c *Conf) ConfBase { return c.Notifications.ConfBase }, "Notifications"},
 	"sysinfo":       {GetSysInfo, func(c *Conf) ConfBase { return c.SysInfo.ConfBase }, "System Info"},
 	"user-drives":   {GetUserDrives, func(c *Conf) ConfBase { return c.UserDrives.ConfBase }, "User Drives"},
 	"system-drives": {GetSystemDrives, func(c *Conf) ConfBase { return c.SystemDrives.ConfBase }, "System Drives"},

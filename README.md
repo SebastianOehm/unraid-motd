@@ -140,6 +140,20 @@ global:
     - [docker, updates]
 ```
 
+### Notifications
+
+Shows the unread Unraid notifications with event, age and subject, newest first (opt-in, add `notifications` to `display`). Alerts are red and make the module Critical, warnings are yellow and make it Warning. With `warnings_only` (the default) normal notifications are hidden. motd only reads them, it never marks them as read. See the [configuration reference](CONFIGURATION.md#notifications) for details.
+
+- `max_shown` maximum number of rows, default 5; more are summarized as `+N more`
+- `ignore` list of event names that are never shown
+
+```yaml
+global:
+  display:
+    - [sysinfo]
+    - [docker, notifications]
+```
+
 ### Network
 
 - `show_ipv4` / `show_ipv6` show IPv4/IPv6 addresses in output
