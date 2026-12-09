@@ -109,10 +109,7 @@ func GetNotifications(channel chan<- SourceReturn, conf *Conf) {
 	dir := filepath.Join(readNotifyPath(notifyCfgFile), "unread")
 	list, err := readUnreadNotifications(dir)
 	if err != nil {
-		log.Debugf("Could not read notifications: %v", err)
-		t := GetTableWriter(sourceConf)
-		returnData.Content = RenderTable(t, "Notifications: "+utils.Warn("Unavailable"))
-		returnData.Error = &ModuleNotAvailable{"notifications", err}
+		returnData.Content, returnData.Error = unavailable(sourceConf, "Notifications", "notifications", err)
 
 		return
 	}
