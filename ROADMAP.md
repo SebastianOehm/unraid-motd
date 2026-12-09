@@ -2,8 +2,7 @@
 
 > [!NOTE]
 > This is a list of ideas, not a promise. Not every item will necessarily be implemented, and the order, scope and
-> details may change. Suggestions and pull requests are welcome via
-> [GitHub Issues](https://github.com/SebastianOehm/unraid-motd/issues).
+> details may change. See [CONTRIBUTING.md](CONTRIBUTING.md) for suggestions and pull requests.
 
 ## New modules
 
