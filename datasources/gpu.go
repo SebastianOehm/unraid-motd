@@ -24,6 +24,9 @@ import (
 // hung driver cannot stall the whole MOTD.
 const nvidiaSmiTimeout = 5 * time.Second
 
+// gpuDockerTimeout bounds the Docker lookup of container names for GPU processes
+const gpuDockerTimeout = 5 * time.Second
+
 // gpuUnknown is displayed for values nvidia-smi could not report.
 const gpuUnknown = "n/a"
 
@@ -288,8 +291,13 @@ func getDockerNamesByID() (map[string]string, error) {
 	if err != nil {
 		return nil, fmt.Errorf("docker client: %w", err)
 	}
+	defer func() { _ = cli.Close() }()
 
-	allContainers, err := cli.ContainerList(context.Background(), container.ListOptions{All: true})
+	// The names are optional, a hanging Docker must not turn the GPU module into "Timed out"
+	ctx, cancel := context.WithTimeout(context.Background(), gpuDockerTimeout)
+	defer cancel()
+
+	allContainers, err := cli.ContainerList(ctx, container.ListOptions{All: true})
 	if err != nil {
 		return nil, fmt.Errorf("docker list: %w", err)
 	}

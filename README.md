@@ -31,15 +31,16 @@ The same checks are available on the command line: `motd --check-config -c <file
 ### Global
 
 - `warnings_only` will hide content unless there is a warning, per-module override available
-- `display` arrange module output in columns. Either one or two modules can be included per row.
+- `display` arrange module output in columns. Each row lists the modules shown side by side; two per row fit the default width of about 120 columns.
 - `border` draw borders around the output of each module.
 
 ```yaml
-display:
-  - [sysinfo]
-  - [docker, cpu]
-  - [services, networks]
-  - [user-drives, system-drives]
+global:
+  display:
+    - [sysinfo]
+    - [docker, cpu]
+    - [services, networks]
+    - [user-drives, system-drives]
 ```
 
 ### Header
@@ -78,7 +79,7 @@ Reports the status of docker-compose stacks managed by the [Compose Manager](htt
 
 ### VMs
 
-Reports the state of libvirt VMs from `virsh list --all` (opt-in, add `vms` to `display`). Running and idle VMs are OK. A shut-off VM is a warning unless it is listed in `ignore_stopped`; paused, crashed, suspended or shutting-down VMs are always a warning. The module is skipped when the VM service is disabled in Unraid or `virsh` is not installed, and shows "Unavailable" when `virsh` fails or takes longer than 5 seconds (for example while libvirt is still starting).
+Reports the state of libvirt VMs from `virsh list --all` (opt-in, add `vms` to `display`). Running and idle VMs are OK. Any other state is shown in red (a shut-off VM only if it is not listed in `ignore_stopped`); the title is Warning when some VMs have a problem and Critical when none of the listed VMs is running. The module is skipped when the VM service is disabled in Unraid or `virsh` is not installed, and shows "Unavailable" when `virsh` fails or takes longer than 5 seconds (for example while libvirt is still starting).
 
 - `ignore` list of ignored VM names
 - `ignore_stopped` list of VM names that will not trigger a warning when shut off (they are hidden from the output while shut off)

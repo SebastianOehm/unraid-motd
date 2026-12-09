@@ -4,8 +4,6 @@ import (
 	"reflect"
 	"strings"
 	"testing"
-
-	"github.com/SebastianOehm/unraid-motd/utils"
 )
 
 const realisticUpscOutput = "battery.charge: 100\n" +
@@ -179,7 +177,7 @@ var (
 )
 
 func TestFormatUPS(t *testing.T) {
-	utils.NoColors = true
+	useNoColors(t)
 
 	healthy := parseUPSC(realisticUpscOutput)
 

@@ -168,6 +168,7 @@ func getComposeStackStatus(projects []composeProject, checks containerChecks) (s
 	if err != nil {
 		return
 	}
+	defer func() { _ = cli.Close() }()
 
 	ctx := context.Background()
 	f := filters.NewArgs(filters.Arg("label", composeProjectLabel))

@@ -1,7 +1,12 @@
 package main
 
 import (
+	"os"
+	"path/filepath"
+	"strings"
 	"testing"
+
+	log "github.com/sirupsen/logrus"
 
 	"github.com/SebastianOehm/unraid-motd/datasources"
 )
@@ -109,5 +114,64 @@ func TestBuildJSON(t *testing.T) {
 	quiet := buildJSON([]string{"networks"}, outData, false)
 	if got := *quiet.Status; got != "ok" {
 		t.Errorf("status without module statuses = %s, want ok", got)
+	}
+}
+
+func TestLogSettings(t *testing.T) {
+	tests := []struct {
+		name      string
+		debug     bool
+		level     string
+		wantLevel log.Level
+		wantShow  bool
+		wantWarn  bool
+	}{
+		{name: "default", wantLevel: log.WarnLevel},
+		{name: "debug", debug: true, wantLevel: log.DebugLevel, wantShow: true},
+		{name: "debug with level", debug: true, level: "error", wantLevel: log.ErrorLevel, wantShow: true},
+		{name: "level alone", level: "info", wantLevel: log.InfoLevel, wantShow: true},
+		{name: "unknown level", level: "loud", wantLevel: log.WarnLevel, wantShow: true, wantWarn: true},
+		{name: "unknown level with debug", debug: true, level: "loud", wantLevel: log.DebugLevel, wantShow: true, wantWarn: true},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			level, show, warning := logSettings(tc.debug, tc.level)
+			if level != tc.wantLevel || show != tc.wantShow || (warning != "") != tc.wantWarn {
+				t.Errorf("logSettings() = %v, %v, %q", level, show, warning)
+			}
+		})
+	}
+}
+
+func TestValidateConfigFile(t *testing.T) {
+	dir := t.TempDir()
+	write := func(name, content string) string {
+		path := filepath.Join(dir, name)
+		if err := os.WriteFile(path, []byte(content), 0o600); err != nil {
+			t.Fatal(err)
+		}
+
+		return path
+	}
+
+	if err := validateConfigFile(filepath.Join(dir, "missing.yaml")); err == nil {
+		t.Error("missing file passed")
+	}
+	if err := validateConfigFile(write("bad.yaml", "global: [")); err == nil {
+		t.Error("invalid YAML passed")
+	}
+	if err := validateConfigFile(write("pad.yaml", "global:\n  padding: -1\n")); err == nil {
+		t.Error("negative padding passed")
+	}
+	if err := validateConfigFile(write("ok.yaml", "global:\n  padding: 2\n")); err != nil {
+		t.Errorf("valid config: %v", err)
+	}
+}
+
+func TestMakeTableNegativePadding(t *testing.T) {
+	buf := &strings.Builder{}
+	mapToTable(buf, map[string]string{"a": "A", "b": "B"}, [][]string{{"a", "b"}}, -1)
+	if !strings.Contains(buf.String(), "A") || !strings.Contains(buf.String(), "B") {
+		t.Errorf("output = %q", buf.String())
 	}
 }

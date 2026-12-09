@@ -4,8 +4,6 @@ import (
 	"reflect"
 	"strings"
 	"testing"
-
-	"github.com/SebastianOehm/unraid-motd/utils"
 )
 
 const (
@@ -237,8 +235,7 @@ var formatGPUCases = []formatGPUCase{
 }
 
 func TestFormatGPUs(t *testing.T) {
-	utils.NoColors = true
-	defer func() { utils.NoColors = false }()
+	useNoColors(t)
 
 	for _, testCase := range formatGPUCases {
 		t.Run(testCase.name, func(t *testing.T) {

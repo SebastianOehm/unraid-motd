@@ -71,6 +71,7 @@ func getDockerContainers(checks containerChecks) (containers containerList, err 
 	if err != nil {
 		return
 	}
+	defer func() { _ = cli.Close() }()
 
 	ctx := context.Background()
 

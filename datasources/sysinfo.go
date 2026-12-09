@@ -124,11 +124,24 @@ func GetSysInfo(channel chan<- SourceReturn, conf *Conf) {
 	returnData.Content = RenderTableOK(outputTable, "")
 }
 
-func getCPU() (retStr string) {
-	times, _ := cpu.Times(false)
+func getCPU() string {
+	times, err := cpu.Times(false)
+
+	return formatCPUTimes(times, err)
+}
+
+// formatCPUTimes formats the share of user, system, IO wait and idle time since boot
+func formatCPUTimes(times []cpu.TimesStat, err error) (retStr string) {
+	if err != nil || len(times) == 0 {
+		return utils.Warn("unavailable")
+	}
 
 	totalCPU := times[0]
-	totalCount := totalCPU.User + totalCPU.System + totalCPU.Idle + totalCPU.Iowait + totalCPU.Softirq
+	totalCount := totalCPU.User + totalCPU.Nice + totalCPU.System + totalCPU.Idle + totalCPU.Iowait +
+		totalCPU.Irq + totalCPU.Softirq + totalCPU.Steal
+	if totalCount <= 0 {
+		return utils.Warn("unavailable")
+	}
 
 	userPercent := (totalCPU.User / totalCount) * 100
 	systemPercent := (totalCPU.System / totalCount) * 100

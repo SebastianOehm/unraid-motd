@@ -114,9 +114,9 @@ services:
 | --- | --- | --- | --- |
 | `warnings_only` | bool | `true` | Only show rows that have a warning or critical state. The module title with its overall status is always shown. Can be overridden per module. |
 | `display` | list of lists | see above | Which modules run and how they are arranged. See [Layout](#layout-display). |
-| `padding` | int | `1` | Number of spaces between modules that share a row. |
+| `padding` | int | `1` | Number of spaces between modules that share a row. Must not be negative. |
 | `timeout` | int | `10` | Seconds each module may take before it is shown as "Timed out" (see [Status levels](#status-levels)). `0` or a negative value means no limit. Can be overridden per module, so `timeout: 0` in a module section disables the limit for just that module even when `global.timeout` is set. |
-| `table_width` | int | `60` | Fixed width of each module box in characters. `0` lets each box size itself to its content. The width is reduced to the terminal width if the terminal is narrower. Can be overridden per module. |
+| `table_width` | int | `60` | Fixed width of each module box in characters. `0` lets each box size itself to its content. The width is reduced to the terminal width if the terminal is narrower, a per-module value too. Can be overridden per module. |
 | `border` | bool | `true` | Draw a border around each module and lines between its columns. Can be overridden per module. |
 
 ### Layout (`display`)
@@ -261,7 +261,7 @@ docker:
 
 ### `compose`
 
-Reports docker-compose stacks managed by the [Compose Manager](https://forums.unraid.net/topic/114415-plugin-docker-compose-manager/) plugin (opt-in, add `compose` to `display`). Stacks are read from disk instead of from running containers, so a stack stopped with `docker compose down` (which removes its containers) is still reported as stopped. A stack stopped with `docker compose stop` (all containers exited) counts as stopped too. A stack where only some containers run is a warning.
+Reports docker-compose stacks managed by the [Compose Manager](https://forums.unraid.net/topic/114415-plugin-docker-compose-manager/) plugin (opt-in, add `compose` to `display`). Stacks are read from disk instead of from running containers, so a stack stopped with `docker compose down` (which removes its containers) is still reported as stopped. A stack stopped with `docker compose stop` (all containers exited) counts as stopped too. A stack that is not fully running is shown in red. The title is OK when no stack has a problem, Warning when some do, and Critical when none of the listed stacks is running.
 
 Each stack shows one status. If several apply, the worst one wins, in this order: `exited` (no containers, or every container exited or never started), `restart loop: <services>`, `partial`, `unhealthy: <services>`, `running`. The services are named by their compose service (or the container name if the label is missing), sorted and separated by commas. The health and restart loop checks work as described for the [`docker`](#docker) module.
 
@@ -282,7 +282,7 @@ compose:
 
 ### `vms`
 
-Reports libvirt VMs from `virsh list --all` (opt-in, add `vms` to `display`). Running and idle VMs are OK. A shut-off VM is a warning unless it is in `ignore_stopped`. Paused, crashed, suspended or shutting-down VMs are always a warning.
+Reports libvirt VMs from `virsh list --all` (opt-in, add `vms` to `display`). Running and idle VMs are OK. Any other state (shut off, paused, crashed, suspended, shutting down) is shown in red, a shut-off VM only if it is not in `ignore_stopped`. The title is OK when no VM has a problem, Warning when some do, and Critical when none of the listed VMs is running, for example a server with a single shut-off VM.
 
 The module is skipped when the VM service is disabled in Unraid or `virsh` is not installed, and shows "Unavailable" when `virsh` fails or takes longer than 5 seconds (for example while libvirt is still starting).
 
@@ -439,14 +439,14 @@ system-drives:
 | --- | --- | --- |
 | `-c`, `--config <file>` | `CONFIG_FILE` | Config file to read. Default `/boot/config/plugins/motd/config.yaml`. |
 | `--dump-config` | | Print the applied configuration (file plus defaults) as YAML and exit. |
-| `--check-config` | | Validate the config file and exit. Prints `OK`, or the parser error with exit code 1. |
+| `--check-config` | | Validate the config file and exit. Prints `OK`, or the error with exit code 1: a missing file, a YAML error or a negative `padding`. |
 | `--preview` | | Render the output even when not running in a terminal (used by the settings page). |
 | `--width <n>` | | Width used for `--preview`, and for `--no-color` when not attached to a terminal. Default 80. In all other cases the terminal width is used. |
 | `--no-color` | `NO_COLOR` | Print the output without color codes, including the header banner. Status words and table borders are still printed. The flag also renders when `motd` is not attached to a terminal, for example from cron, a script or `ssh tower motd --no-color`. `NO_COLOR` (see [no-color.org](https://no-color.org)) turns color off with any non-empty value, but it does not make `motd` print without a terminal. |
 | `--json` | | Print the module results as JSON instead of tables, also when not attached to a terminal. See [JSON output](#json-output). |
 | `--hide-unavailable` | `HIDE_UNAVAILABLE` | Hide modules that cannot read their data instead of showing "Unavailable". |
 | `--debug` | `DEBUG` | Print debug log and timing of each module to stderr. |
-| `--log-level <level>` | `LOG_LEVEL` | Log level (for example `info`, `warn`, `error`). Logs are only printed together with `--debug`. |
+| `--log-level <level>` | `LOG_LEVEL` | Print the log to stderr from this level on (for example `info`, `warn`, `error`). Overrides the `debug` level of `--debug`, so `--debug --log-level error` prints only errors, without the timings. |
 
 Without `--preview`, `--no-color`, `--json` or `--dump-config`, `motd` prints nothing when it is not attached to a terminal, so it does not disturb scripts or `scp`.
 

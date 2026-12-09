@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -47,6 +48,11 @@ const (
 	updatesDockerUndef = "undef"
 	// updatesMaxEntityPasses limits how often nested plugin entities are expanded.
 	updatesMaxEntityPasses = 10
+	// updatesMaxEntityLen caps an expanded entity. Real plugin entities are names,
+	// versions and URLs, the cap stops nested entities from growing exponentially.
+	updatesMaxEntityLen = 4096
+	// updatesMaxEntities caps the number of entities read from one plugin file.
+	updatesMaxEntities = 256
 	// updatesShaPrefix starts an image reference that is only an image id.
 	updatesShaPrefix = "sha256:"
 	// updatesShortIDEnd ends the short id cut from an image id.
@@ -384,30 +390,37 @@ func plgInfoFromAttrs(attrs []xml.Attr) plgInfo {
 }
 
 // parsePlgEntities returns the entities declared in the DOCTYPE of a plugin
-// file, with references between them expanded.
+// file, with references between them expanded. At most updatesMaxEntities are
+// read, and an expansion that would grow past updatesMaxEntityLen is not done.
 func parsePlgEntities(data string) map[string]string {
 	entities := map[string]string{}
-	for _, m := range plgEntityRe.FindAllStringSubmatch(data, -1) {
-		value := m[2]
+	for _, match := range plgEntityRe.FindAllStringSubmatch(data, updatesMaxEntities) {
+		value := match[2]
 		if value == "" {
-			value = m[3]
+			value = match[3]
 		}
-		entities[m[1]] = value
+		if len(value) > updatesMaxEntityLen {
+			continue
+		}
+		entities[match[1]] = value
 	}
 
-	// Entities may reference each other, the limit guards against cycles
+	// Entities may reference each other, the limit guards against cycles. Each
+	// pass expands against the values of the previous pass, so the result does
+	// not depend on map order.
 	for range updatesMaxEntityPasses {
 		changed := false
-		for name, value := range entities {
+		previous := maps.Clone(entities)
+		for name, value := range previous {
 			expanded := plgEntityRefRe.ReplaceAllStringFunc(value, func(ref string) string {
 				target := ref[1 : len(ref)-1]
-				if replacement, ok := entities[target]; ok && target != name {
+				if replacement, ok := previous[target]; ok && target != name {
 					return replacement
 				}
 
 				return ref
 			})
-			if expanded != value {
+			if expanded != value && len(expanded) <= updatesMaxEntityLen {
 				entities[name] = expanded
 				changed = true
 			}

@@ -7,20 +7,30 @@ import (
 	"runtime"
 	"strings"
 	"testing"
+
+	"github.com/shirou/gopsutil/v3/cpu"
 )
+
+const (
+	osWindows       = "windows"
+	unavailableText = "unavailable"
+)
+
+var errNoProcStat = errors.New("no /proc/stat")
 
 // installFakeBin puts an executable shell script `name` with the given body first in PATH.
 func installFakeBin(t *testing.T, name string, body string) {
 	t.Helper()
 
-	if runtime.GOOS == "windows" {
+	if runtime.GOOS == osWindows {
 		t.Skip("fake shell scripts require a POSIX system")
 	}
 
 	dir := t.TempDir()
 	script := "#!/bin/sh\n" + body + "\n"
 
-	if err := os.WriteFile(filepath.Join(dir, name), []byte(script), 0o755); err != nil { // #nosec G306
+	//nolint:gosec // the fake command must be executable
+	if err := os.WriteFile(filepath.Join(dir, name), []byte(script), 0o755); err != nil {
 		t.Fatalf("writing fake %s: %v", name, err)
 	}
 
@@ -68,12 +78,8 @@ func newTestConf() *Conf {
 	return conf
 }
 
-func TestUnavailableModulesSetError(t *testing.T) {
+func TestUnavailableDockerModulesSetError(t *testing.T) {
 	useNoColors(t)
-
-	if runtime.GOOS == "windows" {
-		t.Skip("modules read Linux interfaces")
-	}
 
 	badDocker := "unix://" + filepath.Join(t.TempDir(), "missing.sock")
 
@@ -96,6 +102,14 @@ func TestUnavailableModulesSetError(t *testing.T) {
 		conf.Compose.ProjectsPath = root
 		requireUnavailable(t, "compose", "Compose", runModule(GetCompose, conf))
 	})
+}
+
+func TestUnavailableModulesSetError(t *testing.T) {
+	useNoColors(t)
+
+	if runtime.GOOS == osWindows {
+		t.Skip("modules read Linux interfaces")
+	}
 
 	t.Run("vms", func(t *testing.T) {
 		installFakeBin(t, "virsh", "exit 1")
@@ -216,5 +230,89 @@ func TestParseVirshListSingleToken(t *testing.T) {
 
 	if name, state := splitVMRow(""); name != "" || state != "" {
 		t.Errorf("splitVMRow(\"\") = %q, %q", name, state)
+	}
+}
+
+func TestFormatCPUTimes(t *testing.T) {
+	useNoColors(t)
+
+	if got := formatCPUTimes(nil, nil); got != unavailableText {
+		t.Errorf("no times = %q", got)
+	}
+
+	if got := formatCPUTimes([]cpu.TimesStat{{User: 1}}, errNoProcStat); got != unavailableText {
+		t.Errorf("error = %q", got)
+	}
+
+	if got := formatCPUTimes([]cpu.TimesStat{{}}, nil); got != unavailableText {
+		t.Errorf("zero total = %q", got)
+	}
+
+	times := []cpu.TimesStat{{User: 20, Nice: 10, System: 10, Idle: 50, Iowait: 5, Irq: 2, Softirq: 2, Steal: 1}}
+	want := "Usr: 20.0% Sys: 10.0% IO: 5.0% Idle: 50.0%"
+	if got := formatCPUTimes(times, nil); got != want {
+		t.Errorf("formatCPUTimes() = %q, want %q", got, want)
+	}
+}
+
+func TestParsePlgEntitiesBounded(t *testing.T) {
+	// Each entity references the previous one ten times: unbounded, the last
+	// would grow to 10^9 bytes
+	var doc strings.Builder
+	doc.WriteString(`<!DOCTYPE PLUGIN [` + "\n" + `<!ENTITY e0 "abcdefghij">` + "\n")
+	for i := 1; i <= 9; i++ {
+		ref := "&e" + string(rune('0'+i-1)) + ";"
+		doc.WriteString(`<!ENTITY e` + string(rune('0'+i)) + ` "` + strings.Repeat(ref, 10) + `">` + "\n")
+	}
+	doc.WriteString(`<!ENTITY name "motd">` + "\n" + `<!ENTITY full "&name;-&e0;">` + "\n]>")
+
+	entities := parsePlgEntities(doc.String())
+	for name, value := range entities {
+		if len(value) > updatesMaxEntityLen {
+			t.Errorf("entity %s has %d bytes, cap is %d", name, len(value), updatesMaxEntityLen)
+		}
+	}
+
+	if got := entities["full"]; got != "motd-abcdefghij" {
+		t.Errorf("full = %q", got)
+	}
+
+	if got := entities["e2"]; len(got) != 1000 {
+		t.Errorf("e2 has %d bytes, want 1000", len(got))
+	}
+}
+
+func TestModuleTableWidthCapped(t *testing.T) {
+	conf := newTestConf()
+	conf.FixedTableWidth = 120
+	wide, narrow := 100, 40
+	conf.Docker.FixedTableWidth = &wide
+	conf.Services.FixedTableWidth = &narrow
+	conf.SetMaxWidth(80)
+
+	if conf.FixedTableWidth != 80 {
+		t.Errorf("global table_width = %d, want 80", conf.FixedTableWidth)
+	}
+
+	docker := conf.Docker
+	docker.Load(conf)
+	if got := docker.GetTableWidth(); got != 80 {
+		t.Errorf("docker table_width = %d, want 80", got)
+	}
+
+	if wide != 100 {
+		t.Errorf("the configured value changed to %d", wide)
+	}
+
+	services := conf.Services
+	services.Load(conf)
+	if got := services.GetTableWidth(); got != 40 {
+		t.Errorf("services table_width = %d, want 40", got)
+	}
+
+	sysinfo := conf.SysInfo
+	sysinfo.Load(conf)
+	if got := sysinfo.GetTableWidth(); got != 80 {
+		t.Errorf("sysinfo table_width = %d, want the global 80", got)
 	}
 }
