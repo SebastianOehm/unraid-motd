@@ -1,6 +1,10 @@
 package main
 
-import "testing"
+import (
+	"testing"
+
+	"github.com/SebastianOehm/unraid-motd/datasources"
+)
 
 func TestRenderWidth(t *testing.T) {
 	tests := []struct {
@@ -47,5 +51,59 @@ func TestRenderWidth(t *testing.T) {
 				t.Errorf("width = %d, want %d", gotWidth, testCase.wantWidth)
 			}
 		})
+	}
+}
+
+// moduleJSON returns the JSON a module renders in JSONMode
+func moduleJSON(title, status string) string {
+	if status == "" {
+		return `{"title":"` + title + `","status":null,"rows":[]}`
+	}
+
+	return `{"title":"` + title + `","status":"` + status + `","rows":[]}`
+}
+
+func TestBuildJSON(t *testing.T) {
+	unavailable := &datasources.ModuleNotAvailable{Name: "ups", ParentError: datasources.ErrCommandFailed}
+	outData := map[string]datasources.SourceReturn{
+		"sysinfo":  {Content: moduleJSON("", "ok")},
+		"docker":   {Content: moduleJSON("Docker", "critical")},
+		"networks": {Content: moduleJSON("Networks", "")},
+		"ups":      {Content: moduleJSON("UPS", "warning"), Error: unavailable},
+		"empty":    {Content: ""},
+		"broken":   {Content: "not json"},
+	}
+	order := []string{"sysinfo", "docker", "networks", "ups", "empty", "broken", "missing"}
+
+	out := buildJSON(order, outData, false)
+	if got := *out.Status; got != "critical" {
+		t.Errorf("status = %s, want critical", got)
+	}
+	for _, name := range []string{"sysinfo", "docker", "networks", "ups"} {
+		if _, ok := out.Modules[name]; !ok {
+			t.Errorf("module %s missing", name)
+		}
+	}
+	for _, name := range []string{"empty", "broken", "missing"} {
+		if _, ok := out.Modules[name]; ok {
+			t.Errorf("module %s should be left out", name)
+		}
+	}
+	if got := out.Modules["ups"].Error; got != unavailable.Error() {
+		t.Errorf("ups error = %q", got)
+	}
+	if out.Modules["docker"].Error != "" {
+		t.Error("docker should have no error")
+	}
+
+	hidden := buildJSON(order, outData, true)
+	if _, ok := hidden.Modules["ups"]; ok {
+		t.Error("hide-unavailable should drop ups")
+	}
+
+	// Only modules without a status: overall ok
+	quiet := buildJSON([]string{"networks"}, outData, false)
+	if got := *quiet.Status; got != "ok" {
+		t.Errorf("status without module statuses = %s, want ok", got)
 	}
 }

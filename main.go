@@ -2,6 +2,7 @@ package main
 
 import (
 	"bytes"
+	"encoding/json"
 	"flag"
 	"fmt"
 	"io"
@@ -91,6 +92,7 @@ var args struct {
 	Preview         bool   `arg:"--preview"                               help:"Render output even without a terminal (for the settings page preview)"`
 	Width           int    `arg:"--width"                                 help:"Width when not using the terminal size (--preview, or --no-color without a terminal; default 80)"`
 	CheckConfig     bool   `arg:"--check-config"                          help:"Validate the config file and exit (exit code 1 on error)"`
+	JSON            bool   `arg:"--json"                                  help:"Print the module results as JSON, also without a terminal"`
 }
 
 const defaultWidth = 80
@@ -139,6 +141,21 @@ func writeBanner(text, font string) {
 		log.Debug(err.Error())
 	}
 	fmt.Print(utils.StripANSI(buf.String()))
+}
+
+// printHeader prints the banner if the header is enabled
+func printHeader(conf *datasources.Conf) {
+	if !conf.Header.Show {
+		return
+	}
+	text := conf.Header.CustomText
+	if conf.Header.UseHostname {
+		text, _ = os.Hostname()
+	}
+
+	writeBanner(text, conf.Header.Font)
+
+	fmt.Println("")
 }
 
 func setupLogging() {
@@ -215,6 +232,76 @@ func runModules(conf *datasources.Conf) {
 	}
 }
 
+// jsonOutput is the document printed by --json
+type jsonOutput struct {
+	Hostname string                              `json:"hostname"`
+	Time     string                              `json:"time"`
+	Status   *string                             `json:"status"`
+	Modules  map[string]datasources.ModuleResult `json:"modules"`
+}
+
+// buildJSON collects the module results. Modules render their JSON in JSONMode, see datasources.RenderTable.
+func buildJSON(outOrder []string, outData map[string]datasources.SourceReturn, hideUnavailable bool) jsonOutput {
+	out := jsonOutput{Modules: map[string]datasources.ModuleResult{}}
+	worst := 0
+	for _, source := range outOrder {
+		sourceData, ok := outData[source]
+		if !ok || sourceData.Content == "" {
+			continue
+		}
+		if _, unOK := sourceData.Error.(datasources.UnavailableError); unOK && hideUnavailable {
+			continue
+		}
+		var result datasources.ModuleResult
+		if err := json.Unmarshal([]byte(sourceData.Content), &result); err != nil {
+			log.Warnf("%s: no JSON result: %v", source, err)
+
+			continue
+		}
+		if sourceData.Error != nil {
+			log.Warnf("%s error: %v", source, sourceData.Error)
+			result.Error = sourceData.Error.Error()
+		}
+		worst = max(worst, datasources.StatusSeverity(result.Status))
+		out.Modules[source] = result
+	}
+	out.Status = datasources.StatusName(max(worst, 1))
+
+	return out
+}
+
+// printJSON runs the modules and prints their results as JSON
+func printJSON(conf *datasources.Conf) {
+	outOrder, outData := datasources.RunSources(makePrintOrder(conf), conf)
+	out := buildJSON(outOrder, outData, args.HideUnavailable)
+	out.Hostname, _ = os.Hostname()
+	out.Time = time.Now().Format(time.RFC3339)
+
+	encoded, err := json.MarshalIndent(out, "", "  ")
+	if err != nil {
+		log.Errorf("JSON error: %v", err)
+
+		return
+	}
+	fmt.Println(string(encoded))
+
+	if args.Debug {
+		for _, k := range outOrder {
+			log.Debugf("%s ran in: %s", k, outData[k].Time.String())
+		}
+	}
+}
+
+// setOutputMode sets colors and JSON mode from the flags and NO_COLOR
+func setOutputMode() {
+	utils.NoColors = args.NoColor || os.Getenv("NO_COLOR") != ""
+	if args.JSON {
+		// Statuses are read from the colors, the JSON itself has none
+		utils.NoColors = false
+		datasources.JSONMode = true
+	}
+}
+
 // checkConfig validates the config file, exiting with code 1 on error.
 func checkConfig() {
 	if _, err := datasources.NewConfFromFile(args.ConfigFile, false); err != nil {
@@ -227,8 +314,7 @@ func checkConfig() {
 func main() {
 	args.ConfigFile = defaultCfgPath
 	arg.MustParse(&args)
-	utils.NoColors = args.NoColor || os.Getenv("NO_COLOR") != ""
-
+	setOutputMode()
 	setupLogging()
 
 	// Validate the config only (used by the settings page)
@@ -239,7 +325,7 @@ func main() {
 	}
 
 	termWidth, termOK := terminalWidth()
-	width, ok := renderWidth(args.Preview || args.DumpConfig, args.NoColor, termWidth, termOK, args.Width)
+	width, ok := renderWidth(args.Preview || args.DumpConfig || args.JSON, args.NoColor, termWidth, termOK, args.Width)
 	if !ok {
 		return
 	}
@@ -270,17 +356,13 @@ func main() {
 		return
 	}
 
-	if conf.Header.Show {
-		text := conf.Header.CustomText
-		if conf.Header.UseHostname {
-			text, _ = os.Hostname()
-		}
+	if args.JSON {
+		printJSON(&conf)
 
-		writeBanner(text, conf.Header.Font)
-
-		fmt.Println("")
+		return
 	}
 
+	printHeader(&conf)
 	runModules(&conf)
 
 	// Show timing results

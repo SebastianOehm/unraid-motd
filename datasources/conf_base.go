@@ -40,6 +40,10 @@ func (c *ConfBase) Load(conf *Conf) {
 	if c.WarnOnly == nil {
 		c.WarnOnly = &conf.WarnOnly
 	}
+	// JSON output always lists all rows
+	if JSONMode {
+		c.WarnOnly = new(bool)
+	}
 	if c.Border == nil {
 		c.Border = &conf.Border
 	}

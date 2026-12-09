@@ -121,7 +121,7 @@ func GetSysInfo(channel chan<- SourceReturn, conf *Conf) {
 	for _, e := range info {
 		outputTable.AppendRow([]interface{}{e.name, e.content})
 	}
-	returnData.Content = RenderTable(outputTable, "")
+	returnData.Content = RenderTableOK(outputTable, "")
 }
 
 func getCPU() (retStr string) {
