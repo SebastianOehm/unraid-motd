@@ -3,6 +3,7 @@ package datasources
 import (
 	"context"
 	"fmt"
+	"math"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -186,14 +187,15 @@ func queryGPUProcesses(smiPath string) []gpuProcess {
 	return procs
 }
 
-// parseGPUValue parses a numeric field, "[N/A]" and similar count as unknown
+// parseGPUValue parses a numeric field, "[N/A]" and similar count as unknown.
+// Newer drivers report decimals (temperature "30.44"), which are rounded.
 func parseGPUValue(field string) gpuValue {
-	val, err := strconv.Atoi(strings.TrimSpace(field))
-	if err != nil {
+	val, err := strconv.ParseFloat(strings.TrimSpace(field), 64)
+	if err != nil || math.IsNaN(val) || math.IsInf(val, 0) {
 		return gpuValue{}
 	}
 
-	return gpuValue{Val: val, OK: true}
+	return gpuValue{Val: int(math.Round(val)), OK: true}
 }
 
 // splitCSVLine splits a line by ", " and reports whether it has enough fields
