@@ -8,12 +8,13 @@ import (
 	"github.com/docker/docker/api/types"
 	"github.com/docker/docker/api/types/container"
 	"github.com/docker/docker/client"
-
-	"github.com/SebastianOehm/unraid-motd/utils"
 )
 
 const (
 	dockerMinAPI = "1.40"
+	// dockerAPITimeout bounds all Docker API calls of one docker or compose run, so a
+	// hanging daemon does not leave the request running after the module timed out
+	dockerAPITimeout = 8 * time.Second
 )
 
 // ConfDocker extends ConfBase with a list of containers to ignore
@@ -60,8 +61,7 @@ func GetDocker(channel chan<- SourceReturn, conf *Conf) {
 	containers, err = getDockerContainers(sourceConf.checks())
 
 	if err != nil {
-		t := GetTableWriter(sourceConf)
-		returnData.Content = RenderTable(t, "Docker: "+utils.Warn("Unavailable"))
+		returnData.Content, returnData.Error = unavailable(sourceConf, "Docker", "docker", err)
 	} else {
 		returnData.Content = containers.getContent(sourceConf.Ignore, sourceConf.IgnoreStopped, *sourceConf.WarnOnly, sourceConf)
 	}
@@ -74,8 +74,10 @@ func getDockerContainers(checks containerChecks) (containers containerList, err 
 	if err != nil {
 		return
 	}
+	defer func() { _ = cli.Close() }()
 
-	ctx := context.Background()
+	ctx, cancel := context.WithTimeout(context.Background(), dockerAPITimeout)
+	defer cancel()
 
 	allContainers, err := cli.ContainerList(ctx, container.ListOptions{All: true})
 	if err != nil {

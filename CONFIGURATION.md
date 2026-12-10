@@ -114,9 +114,9 @@ services:
 | --- | --- | --- | --- |
 | `warnings_only` | bool | `true` | Only show rows that have a warning or critical state. The module title with its overall status is always shown. Can be overridden per module. |
 | `display` | list of lists | see above | Which modules run and how they are arranged. See [Layout](#layout-display). |
-| `padding` | int | `1` | Number of spaces between modules that share a row. |
+| `padding` | int | `1` | Number of spaces between modules that share a row. Must not be negative. |
 | `timeout` | int | `10` | Seconds each module may take before it is shown as "Timed out" (see [Status levels](#status-levels)). `0` or a negative value means no limit. Can be overridden per module, so `timeout: 0` in a module section disables the limit for just that module even when `global.timeout` is set. |
-| `table_width` | int | `60` | Fixed width of each module box in characters. `0` lets each box size itself to its content. The width is reduced to the terminal width if the terminal is narrower. Can be overridden per module. |
+| `table_width` | int | `60` | Fixed width of each module box in characters. `0` lets each box size itself to its content. The width is reduced to the terminal width if the terminal is narrower, a per-module value too. Can be overridden per module. |
 | `border` | bool | `true` | Draw a border around each module and lines between its columns. Can be overridden per module. |
 
 ### Layout (`display`)
@@ -198,7 +198,7 @@ header:
 
 ### `sysinfo`
 
-Shows the Unraid version, kernel, uptime, CPU usage (user, system, IO wait, idle), load average and RAM usage. A swap row is shown below RAM when the system has swap (Unraid has none by default). RAM and swap are shown as "N% used (X of Y)". RAM used is the total minus the available memory (`MemAvailable`). The version, kernel, uptime, load and RAM rows show "unavailable" when they cannot be read. The swap row is left out when RAM cannot be read.
+Shows the Unraid version, kernel, uptime, CPU usage (user, system, IO wait, idle), load average and RAM usage. A swap row is shown below RAM when the system has swap (Unraid has none by default). RAM and swap are shown as "N% used (X of Y)". RAM used is the total minus the available memory (`MemAvailable`). The version, kernel, uptime, CPU, load and RAM rows show "unavailable" when they cannot be read. The swap row is left out when RAM cannot be read.
 
 The RAM, swap and load values are colored when they reach a threshold: yellow at or above the warning threshold, red at or above the critical threshold. Percentages are rounded down, so 89.9 % does not reach `ram_warn: 90`. Critical wins over warning. Values below the warning threshold are not colored. Each of the three load averages (1, 5 and 15 minutes) is colored on its own. The module has no status in its title, and `warnings_only` has no effect here.
 
@@ -261,15 +261,15 @@ docker:
 
 ### `compose`
 
-Reports docker-compose stacks managed by the [Compose Manager](https://forums.unraid.net/topic/114415-plugin-docker-compose-manager/) plugin (opt-in, add `compose` to `display`). Stacks are read from disk instead of from running containers, so a stack stopped with `docker compose down` (which removes its containers) is still reported as stopped. A stack where only some containers run is a warning.
+Reports docker-compose stacks managed by the [Compose Manager](https://forums.unraid.net/topic/114415-plugin-docker-compose-manager/) plugin (opt-in, add `compose` to `display`). Stacks are read from disk instead of from running containers, so a stack stopped with `docker compose down` (which removes its containers) is still reported as stopped. A stack stopped with `docker compose stop` (all containers exited) counts as stopped too. A stack that is not fully running is shown in red. The title is OK when no stack has a problem, Warning when some do, and Critical when none of the listed stacks is running.
 
-Each stack shows one status. If several apply, the worst one wins, in this order: `exited` (no containers), `restart loop: <services>`, `partial`, `unhealthy: <services>`, `running`. The services are named by their compose service (or the container name if the label is missing), sorted and separated by commas. The health and restart loop checks work as described for the [`docker`](#docker) module.
+Each stack shows one status. If several apply, the worst one wins, in this order: `exited` (no containers, or every container exited or never started), `restart loop: <services>`, `partial`, `unhealthy: <services>`, `running`. The services are named by their compose service (or the container name if the label is missing), sorted and separated by commas. The health and restart loop checks work as described for the [`docker`](#docker) module.
 
 | Option | Type | Default | Description |
 | --- | --- | --- | --- |
 | `projects_path` | string | `/boot/config/plugins/compose.manager/projects` | Directory with one subdirectory per stack. |
 | `ignore` | list of strings | `[]` | Stack names that are never shown. |
-| `ignore_stopped` | list of strings | `[]` | Stack names that may be fully stopped without a warning. They are hidden while stopped. A partially running stack still causes a warning. |
+| `ignore_stopped` | list of strings | `[]` | Stack names that may be fully stopped without a warning. They are hidden while stopped. A partially running stack is still shown in red. |
 | `check_health` | bool | `true` | Flag stacks with running containers whose Docker healthcheck reports unhealthy. |
 | `restart_warn` | int | `3` | Restart count from which a container counts as a restart loop. `0` disables the restart loop check. |
 | `restart_window` | int (minutes) | `10` | A container with enough restarts is only a restart loop while it is restarting or was started less than this many minutes ago. |
@@ -282,7 +282,7 @@ compose:
 
 ### `vms`
 
-Reports libvirt VMs from `virsh list --all` (opt-in, add `vms` to `display`). Running and idle VMs are OK. A shut-off VM is a warning unless it is in `ignore_stopped`. Paused, crashed, suspended or shutting-down VMs are always a warning.
+Reports libvirt VMs from `virsh list --all` (opt-in, add `vms` to `display`). Running and idle VMs are OK. Any other state (shut off, paused, crashed, suspended, shutting down) is shown in red, a shut-off VM only if it is not in `ignore_stopped`. The title is OK when no VM has a problem, Warning when some do, and Critical when none of the listed VMs is running, for example a server with a single shut-off VM.
 
 The module is skipped when the VM service is disabled in Unraid or `virsh` is not installed, and shows "Unavailable" when `virsh` fails or takes longer than 5 seconds (for example while libvirt is still starting).
 
@@ -399,7 +399,7 @@ services:
 
 ### `network`
 
-Lists network interfaces with their IP addresses. Loopback, Docker bridges (`br-`, `docker0`), `veth` and `vnet0` interfaces are hidden, as are interfaces without an address of the selected type. This module has no status, so `warnings_only` has no effect. Add it to `display` as `networks`.
+Lists network interfaces with their IP addresses. Loopback (`lo`), Docker bridges (`br-*`, `docker0`), `veth*` and `vnet0` interfaces are hidden, as are interfaces without an address of the selected type. Shows "Unavailable" when the interfaces cannot be listed. This module has no status, so `warnings_only` has no effect. Add it to `display` as `networks`.
 
 | Option | Type | Default | Description |
 | --- | --- | --- | --- |
@@ -413,7 +413,7 @@ Show disk usage per mount point, with the used percentage and used/total size.
 - `user-drives` covers the array disks and pools (file systems `vfat`, `xfs`, `btrfs` and `zfs`), without the system mounts below.
 - `system-drives` covers `/boot`, `/var/log` and `/var/lib/docker`.
 
-Mounts of the same device (for example bind mounts) are shown once.
+Mounts of the same device (for example bind mounts) are shown once. A mount whose usage cannot be read (for example a stale or just unmounted one) is left out. The module shows "Unavailable" when the mount table cannot be read.
 
 | Option | Type | Default | Description |
 | --- | --- | --- | --- |
@@ -439,14 +439,14 @@ system-drives:
 | --- | --- | --- |
 | `-c`, `--config <file>` | `CONFIG_FILE` | Config file to read. Default `/boot/config/plugins/motd/config.yaml`. |
 | `--dump-config` | | Print the applied configuration (file plus defaults) as YAML and exit. |
-| `--check-config` | | Validate the config file and exit. Prints `OK`, or the parser error with exit code 1. |
+| `--check-config` | | Validate the config file and exit. Prints `OK`, or the error with exit code 1: a missing file, a YAML error or a negative `padding`. |
 | `--preview` | | Render the output even when not running in a terminal (used by the settings page). |
 | `--width <n>` | | Width used for `--preview`, and for `--no-color` when not attached to a terminal. Default 80. In all other cases the terminal width is used. |
 | `--no-color` | `NO_COLOR` | Print the output without color codes, including the header banner. Status words and table borders are still printed. The flag also renders when `motd` is not attached to a terminal, for example from cron, a script or `ssh tower motd --no-color`. `NO_COLOR` (see [no-color.org](https://no-color.org)) turns color off with any non-empty value, but it does not make `motd` print without a terminal. |
 | `--json` | | Print the module results as JSON instead of tables, also when not attached to a terminal. See [JSON output](#json-output). |
 | `--hide-unavailable` | `HIDE_UNAVAILABLE` | Hide modules that cannot read their data instead of showing "Unavailable". |
 | `--debug` | `DEBUG` | Print debug log and timing of each module to stderr. |
-| `--log-level <level>` | `LOG_LEVEL` | Log level (for example `info`, `warn`, `error`). Logs are only printed together with `--debug`. |
+| `--log-level <level>` | `LOG_LEVEL` | Print the log to stderr from this level on (for example `info`, `warn`, `error`). Overrides the `debug` level of `--debug`, so `--debug --log-level error` prints only errors, without the timings. |
 
 Without `--preview`, `--no-color`, `--json` or `--dump-config`, `motd` prints nothing when it is not attached to a terminal, so it does not disturb scripts or `scp`.
 

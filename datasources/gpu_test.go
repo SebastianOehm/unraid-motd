@@ -4,8 +4,6 @@ import (
 	"reflect"
 	"strings"
 	"testing"
-
-	"github.com/SebastianOehm/unraid-motd/utils"
 )
 
 const (
@@ -237,8 +235,7 @@ var formatGPUCases = []formatGPUCase{
 }
 
 func TestFormatGPUs(t *testing.T) {
-	utils.NoColors = true
-	defer func() { utils.NoColors = false }()
+	useNoColors(t)
 
 	for _, testCase := range formatGPUCases {
 		t.Run(testCase.name, func(t *testing.T) {
@@ -272,5 +269,36 @@ func TestShortGPUName(t *testing.T) {
 		if got := shortGPUName(in); got != want {
 			t.Errorf("shortGPUName(%q) = %q, want %q", in, got, want)
 		}
+	}
+}
+
+func TestParseGPUValue(t *testing.T) {
+	tests := []struct {
+		in   string
+		want gpuValue
+	}{
+		{"45", gpuValue{Val: 45, OK: true}},
+		{" 30.44 ", gpuValue{Val: 30, OK: true}},
+		{"30.5", gpuValue{Val: 31, OK: true}},
+		{"0", gpuValue{Val: 0, OK: true}},
+		{"[N/A]", gpuValue{}},
+		{"", gpuValue{}},
+		{"NaN", gpuValue{}},
+		{"Inf", gpuValue{}},
+	}
+	for _, tc := range tests {
+		if got := parseGPUValue(tc.in); got != tc.want {
+			t.Errorf("parseGPUValue(%q) = %+v, want %+v", tc.in, got, tc.want)
+		}
+	}
+}
+
+func TestParseGPUCSVDecimalTemperature(t *testing.T) {
+	gpus := parseGPUCSV("0, GPU-aaa, NVIDIA GeForce RTX 3060, 30.44, 0, 205, 12288\n")
+	if len(gpus) != 1 {
+		t.Fatalf("parseGPUCSV() = %+v", gpus)
+	}
+	if gpus[0].Temp != (gpuValue{Val: 30, OK: true}) {
+		t.Errorf("Temp = %+v, want 30", gpus[0].Temp)
 	}
 }

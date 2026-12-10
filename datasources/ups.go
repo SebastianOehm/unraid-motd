@@ -10,8 +10,6 @@ import (
 	"strings"
 	"time"
 
-	log "github.com/sirupsen/logrus"
-
 	"github.com/SebastianOehm/unraid-motd/utils"
 )
 
@@ -103,9 +101,7 @@ func GetUPS(channel chan<- SourceReturn, conf *Conf) {
 	}
 
 	if err != nil {
-		log.Debugf("Could not read UPS: %v", err)
-		t := GetTableWriter(sourceConf)
-		returnData.Content = RenderTable(t, "UPS: "+utils.Warn("Unavailable"))
+		returnData.Content, returnData.Error = unavailable(sourceConf, "UPS", "ups", err)
 
 		return
 	}

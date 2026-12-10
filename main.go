@@ -3,7 +3,7 @@ package main
 import (
 	"bytes"
 	"encoding/json"
-	"flag"
+	"errors"
 	"fmt"
 	"io"
 	"os"
@@ -25,6 +25,8 @@ import (
 
 var defaultCfgPath = "/boot/config/plugins/motd/config.yaml"
 
+var errNegativePadding = errors.New("global.padding must not be negative")
+
 func makeTable(buf *strings.Builder, padding int) (table *tablewriter.Table) {
 	table = tablewriter.NewWriter(buf)
 	table.SetAutoWrapText(false)
@@ -35,7 +37,7 @@ func makeTable(buf *strings.Builder, padding int) (table *tablewriter.Table) {
 	table.SetRowSeparator("")
 	table.SetHeaderLine(false)
 	table.SetBorder(false)
-	table.SetTablePadding(strings.Repeat(" ", padding))
+	table.SetTablePadding(strings.Repeat(" ", max(padding, 0)))
 	table.SetNoWhiteSpace(true)
 
 	return
@@ -158,42 +160,47 @@ func printHeader(conf *datasources.Conf) {
 	fmt.Println("")
 }
 
-func setupLogging() {
-	var logLevel log.Level
-	defaultLevel := log.WarnLevel
-
-	var err error
-	getLogLevels := func(level log.Level) []log.Level {
-		ret := make([]log.Level, 0)
-		for _, lvl := range log.AllLevels {
-			if level >= lvl {
-				ret = append(ret, lvl)
-			}
-		}
-
-		return ret
+// logSettings returns the log level and whether logs are printed (to stderr).
+// --log-level sets the level and turns the output on, --debug turns it on with
+// the debug level unless --log-level says otherwise. An unknown level falls back
+// to the default and is reported in warning.
+func logSettings(debug bool, level string) (logLevel log.Level, show bool, warning string) {
+	logLevel = log.WarnLevel
+	if debug {
+		logLevel = log.DebugLevel
 	}
+	if level != "" {
+		parsed, err := log.ParseLevel(level)
+		if err != nil {
+			warning = fmt.Sprintf("Unknown log level %s, using %s", level, logLevel.String())
+		} else {
+			logLevel = parsed
+		}
+	}
+
+	return logLevel, debug || level != "", warning
+}
+
+func setupLogging() {
+	logLevel, show, warning := logSettings(args.Debug, args.LogLevel)
 
 	log.SetFormatter(&log.TextFormatter{DisableTimestamp: true, DisableColors: utils.NoColors})
 	log.SetOutput(io.Discard)
-	if args.Debug {
-		logLevel = log.DebugLevel
-	} else if args.LogLevel != "" {
-		logLevel, err = log.ParseLevel(args.LogLevel)
-		if err != nil {
-			logLevel = defaultLevel
-			log.Warnf("Unknown log level %s, defaulting to %s", args.LogLevel, logLevel.String())
-		}
-	} else {
-		logLevel = defaultLevel
-	}
 	log.SetLevel(logLevel)
-	levels := getLogLevels(logLevel)
-	if args.Debug {
+	if show {
+		levels := make([]log.Level, 0)
+		for _, lvl := range log.AllLevels {
+			if logLevel >= lvl {
+				levels = append(levels, lvl)
+			}
+		}
 		log.AddHook(&writer.Hook{
 			Writer:    os.Stderr,
 			LogLevels: levels,
 		})
+	}
+	if warning != "" {
+		log.Warn(warning)
 	}
 }
 
@@ -304,11 +311,28 @@ func setOutputMode() {
 
 // checkConfig validates the config file, exiting with code 1 on error.
 func checkConfig() {
-	if _, err := datasources.NewConfFromFile(args.ConfigFile, false); err != nil {
+	if err := validateConfigFile(args.ConfigFile); err != nil {
 		_, _ = fmt.Fprintln(os.Stderr, err)
 		os.Exit(1)
 	}
 	fmt.Println("OK")
+}
+
+// validateConfigFile reports a missing or unparsable config file and values motd cannot use
+func validateConfigFile(path string) error {
+	// A missing file is fine for a normal run (defaults apply), but not when asked to check it
+	if _, err := os.Stat(path); err != nil {
+		return fmt.Errorf("config file: %w", err)
+	}
+	conf, err := datasources.NewConfFromFile(path, false)
+	if err != nil {
+		return err //nolint:wrapcheck // the error already names the file
+	}
+	if conf.ColPad < 0 {
+		return fmt.Errorf("%w, got %d", errNegativePadding, conf.ColPad)
+	}
+
+	return nil
 }
 
 func main() {
@@ -340,21 +364,15 @@ func main() {
 		log.Warn(err)
 	}
 
-	// Dumping must show the configured value, so only clamp when rendering
-	if !args.DumpConfig && conf.FixedTableWidth > width {
-		conf.FixedTableWidth = width
-	}
-
 	if args.DumpConfig {
 		log.Info("Dumping config")
-		if flag.NArg() > 0 {
-			dumpConfig(&conf, flag.Arg(0))
-		} else {
-			dumpConfig(&conf, "")
-		}
+		dumpConfig(&conf)
 
 		return
 	}
+
+	// Dumping must show the configured values, so only clamp when rendering
+	conf.SetMaxWidth(width)
 
 	if args.JSON {
 		printJSON(&conf)
@@ -371,22 +389,12 @@ func main() {
 	}
 }
 
-func dumpConfig(c *datasources.Conf, writeFile string) {
+func dumpConfig(c *datasources.Conf) {
 	configDump, err := yaml.Marshal(c)
 	if err != nil {
 		log.Errorf("Config parse error: %v", err)
 
 		return
 	}
-	if writeFile != "" {
-		err = os.WriteFile(writeFile, configDump, 0600)
-		if err != nil {
-			log.Errorf("Config dumped failed: %v", err)
-
-			return
-		}
-		log.Infof("Config dumped to: %s", writeFile)
-	} else {
-		fmt.Printf("%s\n", string(configDump))
-	}
+	fmt.Printf("%s\n", string(configDump))
 }

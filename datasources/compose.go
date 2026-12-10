@@ -11,8 +11,6 @@ import (
 	"github.com/docker/docker/api/types/container"
 	"github.com/docker/docker/api/types/filters"
 	"github.com/docker/docker/client"
-
-	"github.com/SebastianOehm/unraid-motd/utils"
 )
 
 // composeProjectNameFile is the per-stack metadata file the Compose Manager plugin
@@ -89,8 +87,7 @@ func GetCompose(channel chan<- SourceReturn, conf *Conf) {
 
 	stacks, err := getComposeStackStatus(projects, sourceConf.checks())
 	if err != nil {
-		t := GetTableWriter(sourceConf)
-		returnData.Content = RenderTable(t, "Compose: "+utils.Warn("Unavailable"))
+		returnData.Content, returnData.Error = unavailable(sourceConf, "Compose", "compose", err)
 
 		return
 	}
@@ -171,8 +168,10 @@ func getComposeStackStatus(projects []composeProject, checks containerChecks) (s
 	if err != nil {
 		return
 	}
+	defer func() { _ = cli.Close() }()
 
-	ctx := context.Background()
+	ctx, cancel := context.WithTimeout(context.Background(), dockerAPITimeout)
+	defer cancel()
 	f := filters.NewArgs(filters.Arg("label", composeProjectLabel))
 
 	containers, err := cli.ContainerList(ctx, container.ListOptions{All: true, Filters: f})

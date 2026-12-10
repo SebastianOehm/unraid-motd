@@ -36,6 +36,10 @@ func (c ConfBase) GetTimeout() time.Duration {
 func (c *ConfBase) Load(conf *Conf) {
 	if c.FixedTableWidth == nil {
 		c.FixedTableWidth = &conf.FixedTableWidth
+	} else if conf.maxWidth > 0 && *c.FixedTableWidth > conf.maxWidth {
+		// A module override is capped like the global table_width
+		width := conf.maxWidth
+		c.FixedTableWidth = &width
 	}
 	if c.WarnOnly == nil {
 		c.WarnOnly = &conf.WarnOnly

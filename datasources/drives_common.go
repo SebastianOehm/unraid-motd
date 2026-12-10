@@ -1,6 +1,7 @@
 package datasources
 
 import (
+	"errors"
 	"fmt"
 	"strings"
 
@@ -21,6 +22,8 @@ func (c *ConfDrives) Init() {
 	c.WarnOnly = new(bool)
 	c.ShowZFSDatasets = false
 }
+
+var errNoUsage = errors.New("no usage data")
 
 func getSystemDirs() []string {
 	return []string{"/var/log", "/boot", "/var/lib/docker"}
@@ -65,7 +68,7 @@ func processDrive(sourceConf *ConfDrives, mountpoint string, fsType string, stat
 	case "zfs":
 		newStatus, percent, used, total, err = processDriveZFS(sourceConf, mountpoint, status)
 	default:
-		newStatus, percent, used, total = processDriveGeneric(sourceConf, mountpoint, status)
+		newStatus, percent, used, total, err = processDriveGeneric(sourceConf, mountpoint, status)
 	}
 
 	return
@@ -112,8 +115,19 @@ func processDriveZFS(sourceConf *ConfDrives, mountpoint string, status string) (
 	return
 }
 
-func processDriveGeneric(sourceConf *ConfDrives, mountpoint string, status string) (newStatus string, percent int, used string, total string) {
-	diskUsage, _ := disk.Usage(mountpoint)
+// processDriveGeneric reads the usage of a non-ZFS mount. A mount that cannot be
+// read (stale, unmounted since it was listed, I/O error) returns an error and is skipped.
+func processDriveGeneric(sourceConf *ConfDrives, mountpoint string, status string) (newStatus string, percent int, used string, total string, err error) {
+	diskUsage, err := disk.Usage(mountpoint)
+	if err != nil || diskUsage == nil {
+		if err == nil {
+			err = errNoUsage
+		}
+		err = fmt.Errorf("usage of %s: %w", mountpoint, err)
+		newStatus = status
+
+		return
+	}
 
 	used = utils.FormatBytes(float64(diskUsage.Used))
 	total = utils.FormatBytes(float64(diskUsage.Total))

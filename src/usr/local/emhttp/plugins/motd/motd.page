@@ -5,13 +5,17 @@ Icon="fa-desktop"
 <?php
 $motdCfg = '/boot/config/plugins/motd/config.yaml';
 $motdIsDefault = false;
+$motdReadError = false;
 $motdCsrf = $var['csrf_token'] ?? '';
 if ($motdCsrf === '') {
     $ini = @parse_ini_file('/var/local/emhttp/var.ini');
     $motdCsrf = $ini['csrf_token'] ?? '';
 }
 if (is_file($motdCfg)) {
-    $motdText = (string)file_get_contents($motdCfg);
+    $motdRaw = @file_get_contents($motdCfg);
+    // Never show an empty editor for a config that exists: saving it would wipe the file
+    $motdReadError = $motdRaw === false;
+    $motdText = $motdReadError ? '' : $motdRaw;
 } else {
     $motdText = (string)shell_exec('/usr/local/bin/motd --dump-config -c /nonexistent 2>/dev/null');
     $motdIsDefault = true;
@@ -29,11 +33,14 @@ if (is_file($motdCfg)) {
 <?php if ($motdIsDefault): ?>
 <p><em>No config.yaml yet &mdash; showing defaults. Saving creates the file.</em></p>
 <?php endif; ?>
+<?php if ($motdReadError): ?>
+<p style="color:#c0392b"><strong>Could not read <code><?=htmlspecialchars($motdCfg)?></code>.</strong> Saving is disabled so the file is not overwritten. Reload the page to try again.</p>
+<?php endif; ?>
 
 <textarea id="motd-config" spellcheck="false" rows="25"><?=htmlspecialchars($motdText)?></textarea>
 <p>
   <input type="button" id="motd-btn-preview" value="Preview">
-  <input type="button" id="motd-btn-save" value="Save">
+  <input type="button" id="motd-btn-save" value="Save"<?=$motdReadError ? ' disabled data-locked="1"' : ''?>>
   <input type="button" id="motd-btn-defaults" value="Load defaults">
   <span id="motd-status"></span>
 </p>
@@ -104,11 +111,12 @@ function ansiToHtml(str) {
         try { if (xhr.responseJSON && xhr.responseJSON.error) msg = xhr.responseJSON.error; } catch (e) {}
         setStatus(msg, 'err');
       })
-      .always(function () { $btns.prop('disabled', false); });
+      .always(function () { $btns.not('[data-locked]').prop('disabled', false); });
   }
   $('#motd-btn-preview').click(function () {
     call('preview', function (res) {
       if (res.output !== undefined) $('#motd-preview').html(ansiToHtml(res.output)).show();
+      else $('#motd-preview').hide();
       if (res.ok) setStatus('', ''); else setStatus(res.error || 'Preview failed', 'err');
     });
   });

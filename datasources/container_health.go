@@ -16,6 +16,10 @@ const (
 	stateRunning = "running"
 	// stateRestarting is the container state while docker restarts a container.
 	stateRestarting = "restarting"
+	// stateExited is the container state of a stopped container.
+	stateExited = "exited"
+	// stateCreated is the container state of a container that was created but never started.
+	stateCreated = "created"
 	// healthUnhealthy is the health status of a container whose healthcheck fails.
 	healthUnhealthy = "unhealthy"
 )
@@ -94,8 +98,9 @@ type composeMember struct {
 }
 
 // composeStackStatus reduces the containers of a stack to one status, worst first:
-// "exited" without containers, "restart loop: <services>", "partial" if a container
-// is not running, "unhealthy: <services>" and otherwise "running".
+// "exited" without containers or when every container is exited or created (the stack
+// was stopped with "docker compose stop"), "restart loop: <services>", "partial" if
+// a container is not running, "unhealthy: <services>" and otherwise "running".
 func composeStackStatus(members []composeMember, checks containerChecks, now time.Time) string {
 	if len(members) == 0 {
 		return "exited"
@@ -103,12 +108,17 @@ func composeStackStatus(members []composeMember, checks containerChecks, now tim
 
 	var looping, stopped, unhealthy []string
 
+	down := 0
+
 	for _, member := range members {
 		switch {
 		case checks.isRestartLoop(member.containerDetail, now):
 			looping = append(looping, member.Service)
 		case strings.ToLower(member.State) != stateRunning:
 			stopped = append(stopped, member.Service)
+			if state := strings.ToLower(member.State); state == stateExited || state == stateCreated {
+				down++
+			}
 		case checks.isUnhealthy(member.containerDetail):
 			unhealthy = append(unhealthy, member.Service)
 		}
@@ -117,6 +127,8 @@ func composeStackStatus(members []composeMember, checks containerChecks, now tim
 	switch {
 	case len(looping) > 0:
 		return "restart loop: " + joinServices(looping)
+	case down == len(members):
+		return stateExited
 	case len(stopped) > 0:
 		return "partial"
 	case len(unhealthy) > 0:

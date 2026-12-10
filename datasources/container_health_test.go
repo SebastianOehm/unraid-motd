@@ -234,6 +234,42 @@ var composeStackStatusCases = []composeStackStatusCase{
 		want:   "partial",
 	},
 	{
+		name: "all exited after compose stop",
+		members: []composeMember{
+			composeTestMember("web", "exited", "", 0, time.Time{}),
+			composeTestMember("db", "Exited", "", 0, time.Time{}),
+		},
+		checks: composeStackChecks,
+		want:   "exited",
+	},
+	{
+		name: "exited and created",
+		members: []composeMember{
+			composeTestMember("web", "exited", "", 0, time.Time{}),
+			composeTestMember("init", "created", "", 0, time.Time{}),
+		},
+		checks: composeStackChecks,
+		want:   "exited",
+	},
+	{
+		name: "exited and paused is partial",
+		members: []composeMember{
+			composeTestMember("web", "exited", "", 0, time.Time{}),
+			composeTestMember("db", "paused", "", 0, time.Time{}),
+		},
+		checks: composeStackChecks,
+		want:   "partial",
+	},
+	{
+		name: "restarting without restart check is partial",
+		members: []composeMember{
+			composeTestMember("web", "restarting", "", 9, time.Time{}),
+			composeTestMember("db", "exited", "", 0, time.Time{}),
+		},
+		checks: containerChecks{},
+		want:   "partial",
+	},
+	{
 		name: "loop beats partial",
 		members: []composeMember{
 			composeTestMember("web", "restarting", "", 5, time.Time{}),

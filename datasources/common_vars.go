@@ -23,7 +23,21 @@ type ModuleNotAvailable struct {
 }
 
 func (m *ModuleNotAvailable) Error() string {
+	if m.ParentError == nil {
+		return "module " + m.Name + " is not available"
+	}
+
 	return "module " + m.Name + " is not available: " + m.ParentError.Error()
+}
+
+func (m *ModuleNotAvailable) Unwrap() error {
+	return m.ParentError
+}
+
+// unavailable renders "<title>: Unavailable" and returns the matching *ModuleNotAvailable, so that
+// --hide-unavailable hides the module and the JSON output carries the error
+func unavailable(tableConf TableConfig, title string, name string, err error) (string, error) {
+	return RenderTable(GetTableWriter(tableConf), title+": "+utils.Warn("Unavailable")), &ModuleNotAvailable{Name: name, ParentError: err}
 }
 
 func (ModuleNotAvailable) UnavailableError() {}

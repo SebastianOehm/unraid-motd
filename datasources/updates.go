@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -47,6 +48,11 @@ const (
 	updatesDockerUndef = "undef"
 	// updatesMaxEntityPasses limits how often nested plugin entities are expanded.
 	updatesMaxEntityPasses = 10
+	// updatesMaxEntityLen caps an expanded entity. Real plugin entities are names,
+	// versions and URLs, the cap stops nested entities from growing exponentially.
+	updatesMaxEntityLen = 4096
+	// updatesMaxEntities caps the number of entities read from one plugin file.
+	updatesMaxEntities = 256
 	// updatesShaPrefix starts an image reference that is only an image id.
 	updatesShaPrefix = "sha256:"
 	// updatesShortIDEnd ends the short id cut from an image id.
@@ -384,30 +390,30 @@ func plgInfoFromAttrs(attrs []xml.Attr) plgInfo {
 }
 
 // parsePlgEntities returns the entities declared in the DOCTYPE of a plugin
-// file, with references between them expanded.
+// file, with references between them expanded. At most updatesMaxEntities are
+// read, and an expansion that would grow past updatesMaxEntityLen is not done.
 func parsePlgEntities(data string) map[string]string {
 	entities := map[string]string{}
-	for _, m := range plgEntityRe.FindAllStringSubmatch(data, -1) {
-		value := m[2]
+	for _, match := range plgEntityRe.FindAllStringSubmatch(data, updatesMaxEntities) {
+		value := match[2]
 		if value == "" {
-			value = m[3]
+			value = match[3]
 		}
-		entities[m[1]] = value
+		if len(value) > updatesMaxEntityLen {
+			continue
+		}
+		entities[match[1]] = value
 	}
 
-	// Entities may reference each other, the limit guards against cycles
+	// Entities may reference each other, the limit guards against cycles. Each
+	// pass expands against the values of the previous pass, so the result does
+	// not depend on map order.
 	for range updatesMaxEntityPasses {
 		changed := false
-		for name, value := range entities {
-			expanded := plgEntityRefRe.ReplaceAllStringFunc(value, func(ref string) string {
-				target := ref[1 : len(ref)-1]
-				if replacement, ok := entities[target]; ok && target != name {
-					return replacement
-				}
-
-				return ref
-			})
-			if expanded != value {
+		previous := maps.Clone(entities)
+		for name, value := range previous {
+			expanded, ok := expandPlgEntity(name, value, previous)
+			if ok && expanded != value {
 				entities[name] = expanded
 				changed = true
 			}
@@ -418,6 +424,38 @@ func parsePlgEntities(data string) map[string]string {
 	}
 
 	return entities
+}
+
+// expandPlgEntity replaces the references in value with the entities they name,
+// leaving unknown references and self references as they are. It stops building
+// the result as soon as it would exceed updatesMaxEntityLen and then returns false.
+func expandPlgEntity(name string, value string, entities map[string]string) (string, bool) {
+	var out strings.Builder
+	last := 0
+
+	for _, loc := range plgEntityRefRe.FindAllStringIndex(value, -1) {
+		piece := value[loc[0]:loc[1]]
+		target := piece[1 : len(piece)-1]
+		if replacement, ok := entities[target]; ok && target != name {
+			piece = replacement
+		}
+
+		if out.Len()+(loc[0]-last)+len(piece) > updatesMaxEntityLen {
+			return "", false
+		}
+
+		out.WriteString(value[last:loc[0]])
+		out.WriteString(piece)
+		last = loc[1]
+	}
+
+	if out.Len()+len(value)-last > updatesMaxEntityLen {
+		return "", false
+	}
+
+	out.WriteString(value[last:])
+
+	return out.String(), true
 }
 
 // phpVersionCompare compares two version strings like PHP's version_compare and

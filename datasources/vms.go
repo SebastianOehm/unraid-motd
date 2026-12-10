@@ -9,10 +9,7 @@ import (
 	"strings"
 	"time"
 
-	log "github.com/sirupsen/logrus"
 	"gopkg.in/ini.v1"
-
-	"github.com/SebastianOehm/unraid-motd/utils"
 )
 
 // virshTimeout bounds how long a single virsh invocation may run, so a hung
@@ -85,9 +82,7 @@ func GetVMs(channel chan<- SourceReturn, conf *Conf) {
 
 	vms, err := getVMs(path)
 	if err != nil {
-		log.Debugf("Could not list VMs: %v", err)
-		t := GetTableWriter(sourceConf)
-		returnData.Content = RenderTable(t, "VMs: "+utils.Warn("Unavailable"))
+		returnData.Content, returnData.Error = unavailable(sourceConf, "VMs", "vms", err)
 
 		return
 	}
@@ -172,6 +167,9 @@ func splitVMRow(rest string) (name string, state string) {
 
 	// Unknown state: assume it is the last word
 	fields := strings.Fields(rest)
+	if len(fields) == 0 {
+		return "", ""
+	}
 	state = fields[len(fields)-1]
 	name = strings.TrimSpace(strings.TrimSuffix(rest, state))
 

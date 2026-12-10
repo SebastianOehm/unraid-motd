@@ -8,8 +8,40 @@ header('Content-Type: application/json');
 
 function motd_reply(array $data, int $code = 200): void {
     http_response_code($code);
-    echo json_encode($data);
+    // Invalid UTF-8 in the output (for example a device name) must not empty the reply
+    $json = json_encode($data, JSON_INVALID_UTF8_SUBSTITUTE | JSON_UNESCAPED_UNICODE);
+    echo $json !== false ? $json : '{"ok":false,"error":"Could not encode the reply"}';
     exit;
+}
+
+// Writes the config to a unique temp file next to MOTD_CFG and renames it over the
+// old one, so a failed write never leaves a truncated config.yaml on the flash drive
+// and concurrent saves do not share a file. Warnings are suppressed: they would
+// break the JSON reply.
+function motd_write_config(string $config): bool {
+    $new = @tempnam(MOTD_DIR, 'config.');
+    // tempnam falls back to the system temp dir, which is not on the flash drive
+    if ($new === false || dirname($new) !== MOTD_DIR) {
+        if ($new !== false) {
+            @unlink($new);
+        }
+        return false;
+    }
+    $fh = @fopen($new, 'wb');
+    if ($fh === false) {
+        @unlink($new);
+        return false;
+    }
+    $ok = @fwrite($fh, $config) === strlen($config) && @fflush($fh);
+    if ($ok && function_exists('fsync')) {
+        $ok = @fsync($fh);
+    }
+    $ok = @fclose($fh) && $ok;
+    if (!$ok || !@rename($new, MOTD_CFG)) {
+        @unlink($new);
+        return false;
+    }
+    return true;
 }
 
 function motd_fail(string $msg, int $code = 200): void {
@@ -65,11 +97,19 @@ if ($tmp === false || file_put_contents($tmp, $config) === false) {
 
 $t = escapeshellarg($tmp);
 if ($action === 'preview') {
-    [$output, $rc] = motd_run("--preview --width 100 -c $t");
-    if ($rc === 124) {
-        $result = ['ok' => false, 'error' => 'Preview timed out', 'output' => $output];
+    // motd --preview falls back to the defaults on a config error, so check it first
+    [$output, $rc] = motd_run("--check-config -c $t");
+    if ($rc !== 0) {
+        $result = ['ok' => false, 'error' => $output !== '' ? $output : 'Invalid config'];
     } else {
-        $result = ['ok' => true, 'output' => $output];
+        [$output, $rc] = motd_run("--preview --width 100 -c $t");
+        if ($rc === 124) {
+            $result = ['ok' => false, 'error' => 'Preview timed out', 'output' => $output];
+        } elseif ($rc !== 0) {
+            $result = ['ok' => false, 'error' => "Preview failed (exit code $rc)", 'output' => $output];
+        } else {
+            $result = ['ok' => true, 'output' => $output];
+        }
     }
 } else { // save
     [$output, $rc] = motd_run("--check-config -c $t");
@@ -77,7 +117,7 @@ if ($action === 'preview') {
         $result = ['ok' => false, 'error' => $output !== '' ? $output : 'Invalid config'];
     } elseif (!is_dir(MOTD_DIR) && !mkdir(MOTD_DIR, 0755, true) && !is_dir(MOTD_DIR)) {
         $result = ['ok' => false, 'error' => 'Could not create ' . MOTD_DIR];
-    } elseif (!copy($tmp, MOTD_CFG)) { // copy, not rename: /boot is a different filesystem (FAT)
+    } elseif (!motd_write_config($config)) {
         $result = ['ok' => false, 'error' => 'Could not write ' . MOTD_CFG];
     } else {
         $result = ['ok' => true];

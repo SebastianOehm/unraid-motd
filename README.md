@@ -31,15 +31,16 @@ The same checks are available on the command line: `motd --check-config -c <file
 ### Global
 
 - `warnings_only` will hide content unless there is a warning, per-module override available
-- `display` arrange module output in columns. Either one or two modules can be included per row.
+- `display` arrange module output in columns. Each row lists the modules shown side by side; two per row fit the default width of about 120 columns.
 - `border` draw borders around the output of each module.
 
 ```yaml
-display:
-  - [sysinfo]
-  - [docker, cpu]
-  - [services, networks]
-  - [user-drives, system-drives]
+global:
+  display:
+    - [sysinfo]
+    - [docker, cpu]
+    - [services, networks]
+    - [user-drives, system-drives]
 ```
 
 ### Header
@@ -69,16 +70,16 @@ display:
 
 ### Docker Compose
 
-Reports the status of docker-compose stacks managed by the [Compose Manager](https://forums.unraid.net/topic/114415-plugin-docker-compose-manager/) plugin. Stacks are read from disk rather than from running containers, so a stack that has been fully stopped with `docker compose down` (which removes its containers) is still reported as stopped, unlike the `docker` module.
+Reports the status of docker-compose stacks managed by the [Compose Manager](https://forums.unraid.net/topic/114415-plugin-docker-compose-manager/) plugin. Stacks are read from disk rather than from running containers, so a stack that has been fully stopped with `docker compose down` (which removes its containers) is still reported as stopped, unlike the `docker` module. A stack stopped with `docker compose stop` (all containers exited) counts as stopped too.
 
 - `projects_path` directory containing one subdirectory per compose stack, default `/boot/config/plugins/compose.manager/projects`
 - `ignore` list of ignored stack names
-- `ignore_stopped` list of stack names that will not trigger a warning when fully stopped (they are hidden from the output while stopped; a stack with only some containers running still triggers a warning)
+- `ignore_stopped` list of stack names that will not trigger a warning when fully stopped (they are hidden from the output while stopped; a stack with only some containers running is still shown in red, and the title is Critical when no listed stack runs)
 - `check_health`, `restart_warn` and `restart_window` work as for Docker: stacks with unhealthy containers or restart loops are shown in red. See the [configuration reference](CONFIGURATION.md#compose) for details.
 
 ### VMs
 
-Reports the state of libvirt VMs from `virsh list --all` (opt-in, add `vms` to `display`). Running and idle VMs are OK. A shut-off VM is a warning unless it is listed in `ignore_stopped`; paused, crashed, suspended or shutting-down VMs are always a warning. The module is skipped when the VM service is disabled in Unraid or `virsh` is not installed, and shows "Unavailable" when `virsh` fails or takes longer than 5 seconds (for example while libvirt is still starting).
+Reports the state of libvirt VMs from `virsh list --all` (opt-in, add `vms` to `display`). Running and idle VMs are OK. Any other state is shown in red (a shut-off VM only if it is not listed in `ignore_stopped`); the title is Warning when some VMs have a problem and Critical when none of the listed VMs is running. The module is skipped when the VM service is disabled in Unraid or `virsh` is not installed, and shows "Unavailable" when `virsh` fails or takes longer than 5 seconds (for example while libvirt is still starting).
 
 - `ignore` list of ignored VM names
 - `ignore_stopped` list of VM names that will not trigger a warning when shut off (they are hidden from the output while shut off)
