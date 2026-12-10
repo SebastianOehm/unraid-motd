@@ -26,8 +26,8 @@ import (
 const nvidiaSmiTimeout = 5 * time.Second
 
 // gpuDockerTimeout bounds the Docker lookup of container names for GPU processes.
-// It is short because Docker answers on a local socket, and together with the two
-// nvidia-smi calls the module must stay within the default module timeout.
+// Docker answers on a local socket, so a short limit keeps a hanging daemon from
+// pushing the module past the default module timeout while nvidia-smi answers normally.
 const gpuDockerTimeout = 2 * time.Second
 
 // gpuUnknown is displayed for values nvidia-smi could not report.
