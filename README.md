@@ -74,7 +74,7 @@ Reports the status of docker-compose stacks managed by the [Compose Manager](htt
 
 - `projects_path` directory containing one subdirectory per compose stack, default `/boot/config/plugins/compose.manager/projects`
 - `ignore` list of ignored stack names
-- `ignore_stopped` list of stack names that will not trigger a warning when fully stopped (they are hidden from the output while stopped; a stack with only some containers running still triggers a warning)
+- `ignore_stopped` list of stack names that will not trigger a warning when fully stopped (they are hidden from the output while stopped; a stack with only some containers running is still shown in red, and the title is Critical when no listed stack runs)
 - `check_health`, `restart_warn` and `restart_window` work as for Docker: stacks with unhealthy containers or restart loops are shown in red. See the [configuration reference](CONFIGURATION.md#compose) for details.
 
 ### VMs

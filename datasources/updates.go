@@ -412,15 +412,8 @@ func parsePlgEntities(data string) map[string]string {
 		changed := false
 		previous := maps.Clone(entities)
 		for name, value := range previous {
-			expanded := plgEntityRefRe.ReplaceAllStringFunc(value, func(ref string) string {
-				target := ref[1 : len(ref)-1]
-				if replacement, ok := previous[target]; ok && target != name {
-					return replacement
-				}
-
-				return ref
-			})
-			if expanded != value && len(expanded) <= updatesMaxEntityLen {
+			expanded, ok := expandPlgEntity(name, value, previous)
+			if ok && expanded != value {
 				entities[name] = expanded
 				changed = true
 			}
@@ -431,6 +424,38 @@ func parsePlgEntities(data string) map[string]string {
 	}
 
 	return entities
+}
+
+// expandPlgEntity replaces the references in value with the entities they name,
+// leaving unknown references and self references as they are. It stops building
+// the result as soon as it would exceed updatesMaxEntityLen and then returns false.
+func expandPlgEntity(name string, value string, entities map[string]string) (string, bool) {
+	var out strings.Builder
+	last := 0
+
+	for _, loc := range plgEntityRefRe.FindAllStringIndex(value, -1) {
+		piece := value[loc[0]:loc[1]]
+		target := piece[1 : len(piece)-1]
+		if replacement, ok := entities[target]; ok && target != name {
+			piece = replacement
+		}
+
+		if out.Len()+(loc[0]-last)+len(piece) > updatesMaxEntityLen {
+			return "", false
+		}
+
+		out.WriteString(value[last:loc[0]])
+		out.WriteString(piece)
+		last = loc[1]
+	}
+
+	if out.Len()+len(value)-last > updatesMaxEntityLen {
+		return "", false
+	}
+
+	out.WriteString(value[last:])
+
+	return out.String(), true
 }
 
 // phpVersionCompare compares two version strings like PHP's version_compare and

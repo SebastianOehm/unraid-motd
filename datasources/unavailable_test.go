@@ -151,15 +151,15 @@ func TestUnavailableModulesSetError(t *testing.T) {
 }
 
 func TestUnavailableJSONStatusText(t *testing.T) {
-	JSONMode = true
-	t.Cleanup(func() { JSONMode = false })
+	useJSONMode(t)
 
 	content, err := unavailable(testTableConf(), "UPS", "ups", errNoUPSStatus)
 	if err == nil {
 		t.Fatal("error is nil")
 	}
 
-	if !strings.Contains(content, `"title":"UPS"`) || !strings.Contains(content, `"status_text":"Unavailable"`) {
+	if !strings.Contains(content, `"title":"UPS"`) || !strings.Contains(content, `"status":"warning"`) ||
+		!strings.Contains(content, `"status_text":"Unavailable"`) {
 		t.Errorf("JSON = %s", content)
 	}
 }
@@ -279,6 +279,26 @@ func TestParsePlgEntitiesBounded(t *testing.T) {
 
 	if got := entities["e2"]; len(got) != 1000 {
 		t.Errorf("e2 has %d bytes, want 1000", len(got))
+	}
+}
+
+func TestExpandPlgEntity(t *testing.T) {
+	entities := map[string]string{"a": "x", "big": strings.Repeat("y", updatesMaxEntityLen)}
+
+	if got, ok := expandPlgEntity("n", "1&a;2&unknown;3&n;", entities); !ok || got != "1x2&unknown;3&n;" {
+		t.Errorf("expandPlgEntity() = %q, %v", got, ok)
+	}
+
+	if got, ok := expandPlgEntity("n", "&big;", entities); !ok || len(got) != updatesMaxEntityLen {
+		t.Errorf("exactly at the cap: %d bytes, %v", len(got), ok)
+	}
+
+	if _, ok := expandPlgEntity("n", "&big;&a;", entities); ok {
+		t.Error("over the cap by a reference was expanded")
+	}
+
+	if _, ok := expandPlgEntity("n", "&big;z", entities); ok {
+		t.Error("over the cap by trailing text was expanded")
 	}
 }
 

@@ -12,6 +12,9 @@ import (
 
 const (
 	dockerMinAPI = "1.40"
+	// dockerAPITimeout bounds all Docker API calls of one docker or compose run, so a
+	// hanging daemon does not leave the request running after the module timed out
+	dockerAPITimeout = 8 * time.Second
 )
 
 // ConfDocker extends ConfBase with a list of containers to ignore
@@ -73,7 +76,8 @@ func getDockerContainers(checks containerChecks) (containers containerList, err 
 	}
 	defer func() { _ = cli.Close() }()
 
-	ctx := context.Background()
+	ctx, cancel := context.WithTimeout(context.Background(), dockerAPITimeout)
+	defer cancel()
 
 	allContainers, err := cli.ContainerList(ctx, container.ListOptions{All: true})
 	if err != nil {

@@ -198,7 +198,7 @@ header:
 
 ### `sysinfo`
 
-Shows the Unraid version, kernel, uptime, CPU usage (user, system, IO wait, idle), load average and RAM usage. A swap row is shown below RAM when the system has swap (Unraid has none by default). RAM and swap are shown as "N% used (X of Y)". RAM used is the total minus the available memory (`MemAvailable`). The version, kernel, uptime, load and RAM rows show "unavailable" when they cannot be read. The swap row is left out when RAM cannot be read.
+Shows the Unraid version, kernel, uptime, CPU usage (user, system, IO wait, idle), load average and RAM usage. A swap row is shown below RAM when the system has swap (Unraid has none by default). RAM and swap are shown as "N% used (X of Y)". RAM used is the total minus the available memory (`MemAvailable`). The version, kernel, uptime, CPU, load and RAM rows show "unavailable" when they cannot be read. The swap row is left out when RAM cannot be read.
 
 The RAM, swap and load values are colored when they reach a threshold: yellow at or above the warning threshold, red at or above the critical threshold. Percentages are rounded down, so 89.9 % does not reach `ram_warn: 90`. Critical wins over warning. Values below the warning threshold are not colored. Each of the three load averages (1, 5 and 15 minutes) is colored on its own. The module has no status in its title, and `warnings_only` has no effect here.
 
@@ -269,7 +269,7 @@ Each stack shows one status. If several apply, the worst one wins, in this order
 | --- | --- | --- | --- |
 | `projects_path` | string | `/boot/config/plugins/compose.manager/projects` | Directory with one subdirectory per stack. |
 | `ignore` | list of strings | `[]` | Stack names that are never shown. |
-| `ignore_stopped` | list of strings | `[]` | Stack names that may be fully stopped without a warning. They are hidden while stopped. A partially running stack still causes a warning. |
+| `ignore_stopped` | list of strings | `[]` | Stack names that may be fully stopped without a warning. They are hidden while stopped. A partially running stack is still shown in red. |
 | `check_health` | bool | `true` | Flag stacks with running containers whose Docker healthcheck reports unhealthy. |
 | `restart_warn` | int | `3` | Restart count from which a container counts as a restart loop. `0` disables the restart loop check. |
 | `restart_window` | int (minutes) | `10` | A container with enough restarts is only a restart loop while it is restarting or was started less than this many minutes ago. |

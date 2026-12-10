@@ -170,7 +170,8 @@ func getComposeStackStatus(projects []composeProject, checks containerChecks) (s
 	}
 	defer func() { _ = cli.Close() }()
 
-	ctx := context.Background()
+	ctx, cancel := context.WithTimeout(context.Background(), dockerAPITimeout)
+	defer cancel()
 	f := filters.NewArgs(filters.Arg("label", composeProjectLabel))
 
 	containers, err := cli.ContainerList(ctx, container.ListOptions{All: true, Filters: f})

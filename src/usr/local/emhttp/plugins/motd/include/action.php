@@ -14,20 +14,30 @@ function motd_reply(array $data, int $code = 200): void {
     exit;
 }
 
-// Writes the config next to MOTD_CFG and renames it over the old one, so a failed
-// write never leaves a truncated config.yaml on the flash drive.
+// Writes the config to a unique temp file next to MOTD_CFG and renames it over the
+// old one, so a failed write never leaves a truncated config.yaml on the flash drive
+// and concurrent saves do not share a file. Warnings are suppressed: they would
+// break the JSON reply.
 function motd_write_config(string $config): bool {
-    $new = MOTD_CFG . '.new';
-    $fh = @fopen($new, 'wb');
-    if ($fh === false) {
+    $new = @tempnam(MOTD_DIR, 'config.');
+    // tempnam falls back to the system temp dir, which is not on the flash drive
+    if ($new === false || dirname($new) !== MOTD_DIR) {
+        if ($new !== false) {
+            @unlink($new);
+        }
         return false;
     }
-    $ok = fwrite($fh, $config) === strlen($config) && fflush($fh);
-    if ($ok && function_exists('fsync')) {
-        $ok = fsync($fh);
+    $fh = @fopen($new, 'wb');
+    if ($fh === false) {
+        @unlink($new);
+        return false;
     }
-    $ok = fclose($fh) && $ok;
-    if (!$ok || !rename($new, MOTD_CFG)) {
+    $ok = @fwrite($fh, $config) === strlen($config) && @fflush($fh);
+    if ($ok && function_exists('fsync')) {
+        $ok = @fsync($fh);
+    }
+    $ok = @fclose($fh) && $ok;
+    if (!$ok || !@rename($new, MOTD_CFG)) {
         @unlink($new);
         return false;
     }
