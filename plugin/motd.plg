@@ -4,7 +4,7 @@
 <PLUGIN 
   name="motd"
   author="Sebastian Oehm"
-  version="2026.11.23"
+  version="2026.12.10"
   pluginURL="https://raw.githubusercontent.com/SebastianOehm/unraid-motd/main/plugin/motd.plg"
   support="https://github.com/SebastianOehm/unraid-motd/issues"
   min="6.11.5"
@@ -13,18 +13,36 @@
 
 <CHANGES>
 <![CDATA[
-###2026.11.23###
+###2026.12.10###
 ## New
-- Updates module: shows pending Unraid OS, plugin and Docker container updates at login (opt-in, add `updates` to `global.display`). It never goes online and only reads the results of Unraid's own update checks, plus the update check of the Compose Manager Plus plugin for compose stacks if it is installed. Any pending update makes the module a Warning. While none of the enabled parts has check results, for example right after a reboot, it shows "Not checked" (hidden with `--hide-unavailable`). `check_os`, `check_plugins` and `check_docker` turn the parts on or off, `ignore` hides single plugins, containers or `Unraid OS`. See the [configuration reference](https://github.com/SebastianOehm/unraid-motd/blob/main/CONFIGURATION.md#updates)
+- Notifications module: lists unread Unraid notifications with event, age and subject, newest first (opt-in, add `notifications` to `global.display`). With `warnings_only` (the default) only warnings and alerts are listed. Alerts make the module Critical, warnings make it a Warning. It only reads them and never marks them as read. `max_shown` limits the list (default 5, the rest shown as "+N more"), `ignore` hides notifications by event name. See the [configuration reference](https://github.com/SebastianOehm/unraid-motd/blob/main/CONFIGURATION.md#notifications)
+- `motd --json` prints the module results as JSON (for e.g. Home Assistant and/or scripts): title, status, status word and rows of each module, plus an overall status. See [JSON output](https://github.com/SebastianOehm/unraid-motd/blob/main/CONFIGURATION.md#json-output)
+
+## Changed
+- `--log-level` now prints the log to stderr on its own (before, only together with `--debug`), and overrides the debug level of `--debug`, so `--debug --log-level error` prints only errors
+- A per-module `table_width` is reduced to the terminal width like the global one
+- The CPU row of System Info counts nice, irq and steal time in the total, so the percentages can shift slightly
+
+## Fixed
+- `--hide-unavailable` now really hides Docker, Compose, CPU Temp, VMs, UPS, GPU and Networks when they show "Unavailable", and `--json` reports the reason in `error`. User and System Drives show "Unavailable" instead of vanishing when the drive list cannot be read
+- motd no longer crashes on a stale or vanished mount, on an unreadable CPU time, or on an unexpected line from `virsh`
+- A compose stack stopped with `docker compose stop` counts as stopped, so `ignore_stopped` applies to it
+- Network interfaces whose name contains "lo", such as `wlo1`, are no longer hidden
+- GPU values showed n/a with newer NVIDIA drivers that report decimals
+- A hanging Docker no longer leaves the Docker and Compose modules "Timed out": they show "Unavailable" after 8 seconds (with the default 10-second timeout), and GPU lists its GPUs without container names instead of timing out
+- A negative `padding` no longer crashes motd at login (it counts as 0), and `--check-config` and the settings page reject it. `--check-config` also fails for a missing file
+- Settings page: Preview shows YAML errors instead of silently using the defaults, reports a failed run, and no longer comes back empty when the output contains invalid UTF-8
+- Settings page: Save writes `config.yaml` safely, so a failed write no longer leaves a truncated config. An unreadable config shows an error and disables Save, so it can no longer be overwritten from an empty editor
+- Updates module: nested entities in plugin files are limited, so a malformed `.plg` can no longer use up memory
 
 
 For older releases, see https://github.com/SebastianOehm/unraid-motd/releases
 ]]>
 </CHANGES>
 
-<FILE Name="/boot/config/plugins/motd/unraid-motd-2026.11.23-amd64-1.txz" Run="upgradepkg --install-new">
-<URL>https://github.com/SebastianOehm/unraid-motd/releases/download/2026.11.23/unraid-motd-2026.11.23-amd64-1.txz</URL>
-<SHA256>50ed45e806b1cef0860d7b2386701b24cdecdf6ae6c9edf22c2454e3df5dd928</SHA256>
+<FILE Name="/boot/config/plugins/motd/unraid-motd-2026.12.10-amd64-1.txz" Run="upgradepkg --install-new">
+<URL>https://github.com/SebastianOehm/unraid-motd/releases/download/2026.12.10/unraid-motd-2026.12.10-amd64-1.txz</URL>
+<SHA256>bafaaddaccac8259355696505080a9f1ef485e0048d96bc8d3215ce60294cac0</SHA256>
 </FILE>
 
 <FILE Name="/boot/config/plugins/motd/figurine_linux_amd64_v1.3.0.tar.gz">
@@ -42,13 +60,13 @@ The 'install' script.
 tar xf /boot/config/plugins/motd/figurine_linux_amd64_v1.3.0.tar.gz -C /usr/local/bin/ --strip-components=1 deploy/figurine
 
 # cleanup old versions
-rm -f $(ls /boot/config/plugins/motd/unraid-motd-*.txz 2>/dev/null | grep -v '2026.11.23')
+rm -f $(ls /boot/config/plugins/motd/unraid-motd-*.txz 2>/dev/null | grep -v '2026.12.10')
 rm -f $(ls /boot/config/plugins/motd/figurine_linux_amd64_*.tar.gz 2>/dev/null | grep -v 'v1.3.0')
 
 echo ""
 echo "----------------------------------------------------"
 echo " motd has been installed."
-echo " Version: 2026.11.23"
+echo " Version: 2026.12.10"
 echo "----------------------------------------------------"
 echo ""
 ]]>
