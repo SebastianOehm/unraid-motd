@@ -127,6 +127,21 @@ gpu:
   warn: 75
 ```
 
+### ZFS pools
+
+Shows the health of all imported ZFS pools from `zpool status` (opt-in, add `zfs` to `display`). Each pool gets its state, its last scrub and its data errors; devices are only listed when they are not ONLINE or have read, write or checksum errors. ONLINE is OK, DEGRADED or a device with errors is a warning, FAULTED, UNAVAIL and SUSPENDED pools, a scrub that found errors and data errors are critical. A pool that was never scrubbed, or whose last scrub is older than `scrub_warn_days`, is a warning; a running scrub is shown with its progress. The note that features are not enabled (`zpool upgrade`) is not a warning: upgrading a pool can make it unreadable for older Unraid versions. The module is skipped when `zpool` is not installed or no pool is imported, and shows "Unavailable" when `zpool` fails or takes longer than 5 seconds.
+
+- `scrub_warn_days` days after the last scrub at which a warning is shown, default 35, `0` turns the check off
+
+```yaml
+global:
+  display:
+    - [sysinfo]
+    - [docker, zfs]
+zfs:
+  scrub_warn_days: 35
+```
+
 ### Updates
 
 Shows pending updates for Unraid OS, plugins and Docker containers (opt-in, add `updates` to `display`). motd never goes online: it reads the results of Unraid's own update checks (**Tools → Update OS**, **Plugins** and **Docker → Check for Updates**, plus the update check of the Compose Manager Plus plugin if installed), so it shows the state of the last check. Any pending update makes the module a Warning. A part without check results is left out, and "Not checked" is shown when there are none at all. See the [configuration reference](CONFIGURATION.md#updates) for details.
