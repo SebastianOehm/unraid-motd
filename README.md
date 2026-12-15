@@ -129,9 +129,9 @@ gpu:
 
 ### ZFS pools
 
-Shows the health of all imported ZFS pools from `zpool status` (opt-in, add `zfs` to `display`). Each pool gets its state, its last scrub and its data errors; devices are only listed when they are not ONLINE or have read, write or checksum errors. ONLINE is OK; DEGRADED, a device with errors and a scrub that repaired data are warnings; FAULTED, UNAVAIL and SUSPENDED pools, a scrub that reports errors and data errors are critical. A pool that was never scrubbed, or whose last scrub is older than `scrub_warn_days`, is a warning; a running scrub is shown with its progress. The note that features are not enabled (`zpool upgrade`) is not a warning: upgrading a pool can make it unreadable for older Unraid versions. The module is skipped when `zpool` is not installed or no pool is imported, and shows "Unavailable" when `zpool` fails or takes longer than 5 seconds. See the [configuration reference](CONFIGURATION.md#zfs) for details.
+Shows the health of all imported ZFS pools from `zpool status` (opt-in, add `zfs` to `display`). Each pool gets its state, its last scrub and its data errors; devices are only listed when they are not ONLINE (AVAIL and INUSE spares count as ONLINE) or have read, write or checksum errors. ONLINE is OK; DEGRADED, a device with errors and a scrub that repaired data are warnings; FAULTED, UNAVAIL and SUSPENDED pools, a scrub that reports errors and data errors are critical. A pool that was never scrubbed, or whose last scrub is older than `scrub_warn_days`, is a warning; a running scrub is shown with its progress. The note that features are not enabled (`zpool upgrade`) is not a warning: upgrading a pool can make it unreadable for older Unraid versions. The module is skipped when `zpool` is not installed or no pool is imported, and shows "Unavailable" when `zpool` fails or takes longer than 5 seconds. See the [configuration reference](CONFIGURATION.md#zfs) for details.
 
-- `scrub_warn_days` days after the last scrub at which a warning is shown, default 35, `0` turns the check off
+- `scrub_warn_days` a last scrub more than this many calendar days ago is a warning, default 35, `0` turns the check off
 
 ```yaml
 global:

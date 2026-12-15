@@ -178,6 +178,20 @@ func TestParseZpoolStatusMultiline(t *testing.T) {
 	}
 }
 
+func TestParseZpoolStatusMultilineErrors(t *testing.T) {
+	in := "  pool: tank\n state: ONLINE\nconfig:\n\n\tNAME  STATE  READ WRITE CKSUM\n\ttank  ONLINE    0     0     0\n\n" +
+		"errors: Permanent errors have been detected\n        in the following files:\n"
+
+	pools := parseZpoolStatus(in)
+	if len(pools) != 1 {
+		t.Fatalf("got %d pools, want 1", len(pools))
+	}
+
+	if want := "Permanent errors have been detected in the following files:"; pools[0].errors != want {
+		t.Errorf("errors = %q, want %q", pools[0].errors, want)
+	}
+}
+
 func TestParseZpoolStatusMultiplePools(t *testing.T) {
 	pools := parseZpoolStatus(strings.ReplaceAll(zpoolDegradedAndCache, "\n", "\r\n"))
 	if len(pools) != 2 {
@@ -245,6 +259,7 @@ var zfsScanCases = []struct {
 		"Resilver: running, 3.20% done, 05:00:00 to go", zfsWarning,
 	},
 	{"scrub canceled on Fri Dec 11 08:00:00 2026", "Scrub: canceled 2026-12-11 (1 day ago)", zfsWarning},
+	{"scrub paused since Fri Dec 11 08:00:00 2026", "Scrub: paused since 2026-12-11 (1 day ago)", zfsWarning},
 	{
 		"resilvered 1.2G in 00:01:00 with 0 errors on Fri Dec 11 08:00:00 2026",
 		"Scrub: none since resilver 2026-12-11 (1 day ago)", zfsWarning,

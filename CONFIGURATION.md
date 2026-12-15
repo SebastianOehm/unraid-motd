@@ -326,10 +326,10 @@ The title is OK, Warning or Critical based on GPU temperature. With `warnings_on
 
 ### `zfs`
 
-Shows the health of all imported ZFS pools from `zpool status` (opt-in, add `zfs` to `display`). Each pool gets a row for its state, its last scrub and its data errors, plus a "Scrub found" row when the last scrub repaired data or reported errors. Devices are only listed when their state is not ONLINE or they have read, write or checksum errors. With `warnings_only` (the global default) only Warning and Critical rows are shown, so a healthy server shows just "ZFS Pools: OK".
+Shows the health of all imported ZFS pools from `zpool status` (opt-in, add `zfs` to `display`). Each pool gets a row for its state, its last scrub and its data errors, plus a "Scrub found" row when the last scrub repaired data or reported errors. Devices are only listed when their state is not ONLINE (AVAIL and INUSE spares count as ONLINE) or they have read, write or checksum errors. With `warnings_only` (the global default) only Warning and Critical rows are shown, so a healthy server shows just "ZFS Pools: OK".
 
 - An ONLINE pool is OK, DEGRADED (or any other state) is a warning, FAULTED, UNAVAIL and SUSPENDED are critical.
-- A device that is not ONLINE or has read, write or checksum errors is a warning, a FAULTED, UNAVAIL or SUSPENDED device is critical.
+- A device that is not ONLINE (AVAIL and INUSE spares count as ONLINE) or has read, write or checksum errors is a warning, a FAULTED, UNAVAIL or SUSPENDED device is critical.
 - `errors:` other than "No known data errors" is critical.
 - A pool that was never scrubbed, or whose last completed scrub is older than `scrub_warn_days`, is a warning. A canceled or paused scrub ("Scrub: canceled", "Scrub: paused since") and a pool whose last scan was a resilver ("Scrub: none since resilver") are a warning too.
 - A running scrub is shown with its progress and is OK. A running resilver is a warning.
@@ -340,7 +340,7 @@ The module is skipped when `zpool` is not installed or no pool is imported, and 
 
 | Option | Type | Default | Description |
 | --- | --- | --- | --- |
-| `scrub_warn_days` | int | `35` | Days after the last completed scrub at which the state is a warning. `0` turns the age check off; a pool that was never scrubbed is still a warning. |
+| `scrub_warn_days` | int | `35` | A last completed scrub more than this many calendar days ago is a warning (with `35`, from day 36). `0` turns the age check off; a pool that was never scrubbed is still a warning. |
 
 ### `updates`
 
