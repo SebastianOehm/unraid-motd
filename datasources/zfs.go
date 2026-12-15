@@ -226,16 +226,26 @@ func (p *zfsPool) setField(key string, value string) {
 	}
 }
 
-// parseZpoolDevice parses a device line of the config section. The header
-// line and group lines such as "mirror-0" without counters are kept out, so
-// is a group named like a vdev class ("logs", "cache", "spares").
+// zfsStateRe matches a device state such as ONLINE, UNAVAIL or INUSE
+var zfsStateRe = regexp.MustCompile(`^[A-Z]+$`)
+
+// parseZpoolDevice parses a device line of the config section, recognized by
+// its state in the second column. The header line and vdev class lines
+// ("logs", "cache", "spares") are kept out. Spares often have text instead of
+// counters ("sdc  INUSE  currently in use", "sdd  UNAVAIL  cannot open") or
+// nothing at all ("sdd  AVAIL"): such a line is a device without counters.
 func parseZpoolDevice(line string) (zfsDevice, bool) {
 	fields := strings.Fields(line)
-	if len(fields) < 5 || fields[0] == "NAME" {
+	if len(fields) < 2 || fields[0] == "NAME" || !zfsStateRe.MatchString(fields[1]) {
 		return zfsDevice{}, false
 	}
 
-	return zfsDevice{name: fields[0], state: fields[1], read: fields[2], write: fields[3], cksum: fields[4]}, true
+	device := zfsDevice{name: fields[0], state: fields[1]}
+	if len(fields) >= 5 && isCount(fields[2]) && isCount(fields[3]) && isCount(fields[4]) {
+		device.read, device.write, device.cksum = fields[2], fields[3], fields[4]
+	}
+
+	return device, true
 }
 
 // zfsStateLevel classifies a pool or device state
@@ -250,11 +260,25 @@ func zfsStateLevel(state string) zfsLevel {
 	}
 }
 
-// isZeroCount reports whether a counter such as "0", "0B" or "1.2K" is zero
-func isZeroCount(count string) bool {
+// parseCount parses a counter such as "0", "0B" or "1.2K"
+func parseCount(count string) (float64, bool) {
 	number, err := strconv.ParseFloat(strings.TrimRight(count, "BKMGTPE"), 64)
 
-	return err == nil && number == 0
+	return number, err == nil
+}
+
+// isCount reports whether a column of a device line is a counter
+func isCount(count string) bool {
+	_, ok := parseCount(count)
+
+	return ok
+}
+
+// isZeroCount reports whether a counter such as "0", "0B" or "1.2K" is zero
+func isZeroCount(count string) bool {
+	number, ok := parseCount(count)
+
+	return ok && number == 0
 }
 
 // parseZpoolDate parses a date of the scan line, ignoring extra spacing
@@ -400,7 +424,7 @@ func zfsDeviceRow(device zfsDevice) (string, zfsLevel, bool) {
 	for _, counter := range []struct{ name, value string }{
 		{"read", device.read}, {"write", device.write}, {"cksum", device.cksum},
 	} {
-		if !isZeroCount(counter.value) {
+		if counter.value != "" && !isZeroCount(counter.value) {
 			counters = append(counters, counter.value+" "+counter.name)
 		}
 	}

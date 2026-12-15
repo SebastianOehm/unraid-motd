@@ -103,6 +103,10 @@ config:
 	    sdb     UNAVAIL      0     0     0  was /dev/sdb1
 	cache
 	  nvme1n1   ONLINE       0     0     0
+	spares
+	  sdc       INUSE     currently in use
+	  sdd       AVAIL
+	  sde       UNAVAIL   cannot open
 
 errors: No known data errors
 
@@ -209,8 +213,34 @@ func TestParseZpoolStatusMultiplePools(t *testing.T) {
 		}
 	}
 
-	if len(pools[0].devices) != 5 {
-		t.Errorf("devices = %#v, want 5", pools[0].devices)
+	if len(pools[0].devices) != 8 {
+		t.Errorf("devices = %#v, want 8", pools[0].devices)
+	}
+
+	// A spare in use has text instead of counters
+	if spare := pools[0].devices[5]; spare.name != "sdc" || spare.state != "INUSE" || spare.read != "" {
+		t.Errorf("spare = %#v, want sdc INUSE without counters", spare)
+	}
+}
+
+func TestParseZpoolDevice(t *testing.T) {
+	tests := map[string]zfsDevice{
+		"sdx  UNKNOWN  0  0  1":                {name: "sdx", state: "UNKNOWN", read: "0", write: "0", cksum: "1"},
+		"sdb  UNAVAIL  0  0  0  was /dev/sdb1": {name: "sdb", state: "UNAVAIL", read: "0", write: "0", cksum: "0"},
+		"sdc  INUSE  currently in use":         {name: "sdc", state: "INUSE"},
+		"sdd  AVAIL":                           {name: "sdd", state: "AVAIL"},
+	}
+
+	for line, want := range tests {
+		if got, ok := parseZpoolDevice(line); !ok || got != want {
+			t.Errorf("parseZpoolDevice(%q) = %#v, %v, want %#v", line, got, ok, want)
+		}
+	}
+
+	for _, line := range []string{"NAME  STATE  READ WRITE CKSUM", "spares", "logs", ""} {
+		if got, ok := parseZpoolDevice(line); ok {
+			t.Errorf("parseZpoolDevice(%q) = %#v, want no device", line, got)
+		}
 	}
 }
 
@@ -417,9 +447,9 @@ var formatZFSCases = []struct {
 		name: "degraded and second pool", in: zpoolDegradedAndCache, warnOnly: true,
 		want: []string{
 			"ZFS Pools: Critical", "State: DEGRADED", "Resilver: running, 3.20% done",
-			"mirror-0: DEGRADED", "sdb: UNAVAIL", "2026-11-04 (38 days ago)",
+			"mirror-0: DEGRADED", "sdb: UNAVAIL", "2026-11-04 (38 days ago)", "sde: UNAVAIL",
 		},
-		notWant: []string{"sda:", "nvme1n1", "nvme0n1"},
+		notWant: []string{"sda:", "nvme1n1", "nvme0n1", "sdc", "sdd", "currently", "cannot"},
 	},
 }
 
