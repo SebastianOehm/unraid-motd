@@ -14,7 +14,7 @@ The configuration can also be edited in the webGUI under **Settings → MOTD**, 
 
 ## Full default configuration
 
-This is the configuration used when no `config.yaml` exists. Modules that are not listed in `global.display` (`compose`, `vms`, `ups`, `gpu`, `updates`, `notifications`) are not run, but their options are shown here with their defaults.
+This is the configuration used when no `config.yaml` exists. Modules that are not listed in `global.display` (`compose`, `vms`, `ups`, `gpu`, `zfs`, `updates`, `notifications`) are not run, but their options are shown here with their defaults.
 
 ```yaml
 global:
@@ -60,6 +60,8 @@ gpu:
   warn: 80
   crit: 90
   show_processes: true
+zfs:
+  scrub_warn_days: 35
 updates:
   check_os: true
   check_plugins: true
@@ -99,7 +101,7 @@ Most modules show a status in their title: **OK** (green), **Warning** (yellow) 
 
 A module that runs over its [timeout](#global) shows **Timed out** in yellow instead, for example "Services: Timed out". It counts as unavailable, so `--hide-unavailable` hides it too and `--debug` logs it. The module is not cancelled, motd just stops waiting for it. All modules run in parallel and every timeout counts from the same start, so the slowest allowed module bounds the total wait, the times do not add up.
 
-`vms`, `ups` and `gpu` also limit their external command to 5 seconds. When it hits that limit the module shows "Unavailable", not "Timed out". A module timeout below 5 seconds cuts them off earlier, a higher one does not extend that limit.
+`vms`, `ups`, `gpu` and `zfs` also limit their external command to 5 seconds. When it hits that limit the module shows "Unavailable", not "Timed out". A module timeout below 5 seconds cuts them off earlier, a higher one does not extend that limit.
 
 ```yaml
 global:
@@ -143,6 +145,7 @@ Available module names:
 | `vms` | [Virtual machines](#vms) | `vms` |
 | `ups` | [UPS (NUT)](#ups) | `ups` |
 | `gpu` | [NVIDIA GPUs](#gpu) | `gpu` |
+| `zfs` | [ZFS pool health](#zfs) | `zfs` |
 | `updates` | [Pending updates](#updates) | `updates` |
 | `notifications` | [Unread notifications](#notifications) | `notifications` |
 | `services` | [Services](#services) | `services` |
@@ -320,6 +323,24 @@ The title is OK, Warning or Critical based on GPU temperature. With `warnings_on
 | `warn` | int | `80` | GPU temperature in °C at or above which the state is a warning. |
 | `crit` | int | `90` | GPU temperature in °C at or above which the state is critical. |
 | `show_processes` | bool | `true` | List the processes using each GPU. |
+
+### `zfs`
+
+Shows the health of all imported ZFS pools from `zpool status` (opt-in, add `zfs` to `display`). Each pool gets a row for its state, its last scrub and its data errors, plus a "Scrub found" row when the last scrub repaired data or reported errors. Devices are only listed when their state is not ONLINE (AVAIL and INUSE spares count as ONLINE) or they have read, write or checksum errors. With `warnings_only` (the global default) only Warning and Critical rows are shown, so a healthy server shows just "ZFS Pools: OK".
+
+- An ONLINE pool is OK, DEGRADED (or any other state) is a warning, FAULTED, UNAVAIL and SUSPENDED are critical.
+- A device that is not ONLINE (AVAIL and INUSE spares count as ONLINE) or has read, write or checksum errors is a warning, a FAULTED, UNAVAIL or SUSPENDED device is critical.
+- `errors:` other than "No known data errors" is critical.
+- A pool that was never scrubbed, or whose last completed scrub is older than `scrub_warn_days`, is a warning. A canceled or paused scrub ("Scrub: canceled", "Scrub: paused since") and a pool whose last scan was a resilver ("Scrub: none since resilver") are a warning too.
+- A running scrub is shown with its progress and is OK. A running resilver is a warning.
+- A scrub that repaired data is a warning, one that reports errors is critical.
+- The status text and action of `zpool status` are not evaluated. In particular the note that some features are not enabled (fix: `zpool upgrade`) is no warning, because an upgraded pool may no longer import on older Unraid versions.
+
+The module is skipped when `zpool` is not installed or no pool is imported, and shows "Unavailable" when `zpool status` fails or takes longer than 5 seconds.
+
+| Option | Type | Default | Description |
+| --- | --- | --- | --- |
+| `scrub_warn_days` | int | `35` | A last completed scrub more than this many calendar days ago is a warning (with `35`, from day 36). `0` turns the age check off; a pool that was never scrubbed is still a warning. |
 
 ### `updates`
 
