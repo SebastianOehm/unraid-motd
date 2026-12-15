@@ -22,6 +22,9 @@ const zpoolTimeout = 5 * time.Second
 // the fields were joined with single spaces.
 const zpoolDateLayout = "Mon Jan 2 15:04:05 2006"
 
+// zfsUnknownState is shown when `zpool status` prints no state for a pool
+const zfsUnknownState = "unknown"
+
 // errNoPools is used when `zpool status` reports no imported pool.
 var errNoPools = errors.New("no ZFS pools imported")
 
@@ -405,7 +408,7 @@ func zfsDeviceRow(device zfsDevice) (string, zfsLevel, bool) {
 func zfsRows(pool zfsPool, conf *ConfZFS, now time.Time) []zfsRow {
 	state := pool.state
 	if state == "" {
-		state = "unknown"
+		state = zfsUnknownState
 	}
 
 	rows := []zfsRow{{pool.name, "State: " + state, zfsStateLevel(pool.state)}}
