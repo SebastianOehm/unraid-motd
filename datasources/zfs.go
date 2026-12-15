@@ -269,9 +269,20 @@ func parseZpoolDate(text string) (time.Time, bool) {
 	return date, err == nil
 }
 
+// calendarDaysSince counts the calendar days from date to now in now's time
+// zone, so a scrub on Dec 12 is "3 days ago" on Dec 15 at any time of day
+func calendarDaysSince(date time.Time, now time.Time) int {
+	date = date.In(now.Location())
+	from := time.Date(date.Year(), date.Month(), date.Day(), 12, 0, 0, 0, now.Location())
+	to := time.Date(now.Year(), now.Month(), now.Day(), 12, 0, 0, 0, now.Location())
+
+	// Noon to noon, rounded, so a DST change never shifts the count
+	return int(to.Sub(from).Round(24*time.Hour) / (24 * time.Hour))
+}
+
 // formatScrubDate renders a date as "2026-12-01 (11 days ago)"
 func formatScrubDate(date time.Time, now time.Time) string {
-	days := int(now.Sub(date).Hours() / 24)
+	days := calendarDaysSince(date, now)
 
 	switch {
 	case days <= 0:
@@ -353,7 +364,7 @@ func zfsScrubDone(repaired string, errorCount string, dateText string, conf *Con
 	if date, ok := parseZpoolDate(dateText); ok {
 		age.text = "Scrub: " + formatScrubDate(date, now)
 
-		if conf.ScrubWarnDays > 0 && now.Sub(date) > time.Duration(conf.ScrubWarnDays)*24*time.Hour {
+		if conf.ScrubWarnDays > 0 && calendarDaysSince(date, now) > conf.ScrubWarnDays {
 			age.level = zfsWarning
 		}
 	}

@@ -37,6 +37,24 @@ config:
 errors: No known data errors
 `
 
+// zpoolTowerScrubbed is the real Tower output after its first scrub
+const zpoolTowerScrubbed = `  pool: cache
+ state: ONLINE
+status: Some supported and requested features are not enabled on the pool.
+        The pool can still be used, but some features are unavailable.
+action: Enable all features using 'zpool upgrade'. Once this is done,
+        the pool may no longer be accessible by software that does not support
+        the features. See zpool-features(7) for details.
+  scan: scrub repaired 0B in 00:14:26 with 0 errors on Sat Dec 12 15:30:24 2026
+config:
+
+        NAME         STATE     READ WRITE CKSUM
+        cache        ONLINE       0     0     0
+          nvme0n1p1  ONLINE       0     0     0
+
+errors: No known data errors
+`
+
 const zpoolScrubRunning = `  pool: tank
  state: ONLINE
   scan: scrub in progress since Thu Dec 10 22:00:01 2026
@@ -262,6 +280,59 @@ func TestZFSScrubWarnDaysDisabled(t *testing.T) {
 	lines := zfsScanLines("scrub repaired 0B in 00:00:10 with 0 errors on Wed Nov 4 01:00:00 2025", conf, zfsTestNow)
 	if len(lines) != 1 || lines[0].level != zfsOK {
 		t.Errorf("lines = %#v, want one OK line with scrub_warn_days 0", lines)
+	}
+}
+
+func TestZFSTowerScrubbed(t *testing.T) {
+	useNoColors(t)
+
+	now := time.Date(2026, 12, 15, 11, 42, 0, 0, time.Local)
+	out := formatZFS(parseZpoolStatus(zpoolTowerScrubbed), newZFSConf(false), now)
+
+	for _, want := range []string{"ZFS Pools: OK", "State: ONLINE", "Scrub: 2026-12-12 (3 days ago)", "Data errors: none"} {
+		if !strings.Contains(out, want) {
+			t.Errorf("output misses %q:\n%s", want, out)
+		}
+	}
+
+	if strings.Contains(out, "Scrub found") || strings.Contains(out, "upgrade") {
+		t.Errorf("output has a scrub result or upgrade note:\n%s", out)
+	}
+}
+
+func TestCalendarDaysSince(t *testing.T) {
+	dayAt := func(month time.Month, day int, hour int, minute int) time.Time {
+		return time.Date(2026, month, day, hour, minute, 0, 0, time.Local)
+	}
+
+	tests := []struct {
+		date time.Time
+		now  time.Time
+		want int
+	}{
+		{dayAt(12, 12, 15, 30), dayAt(12, 15, 11, 42), 3},
+		{dayAt(12, 11, 23, 0), dayAt(12, 12, 8, 0), 1},
+		{dayAt(12, 12, 0, 1), dayAt(12, 12, 23, 59), 0},
+		{dayAt(3, 1, 12, 0), dayAt(4, 5, 12, 0), 35},
+		{dayAt(10, 20, 12, 0), dayAt(11, 24, 12, 0), 35},
+	}
+
+	for _, tt := range tests {
+		if got := calendarDaysSince(tt.date, tt.now); got != tt.want {
+			t.Errorf("calendarDaysSince(%v, %v) = %d, want %d", tt.date, tt.now, got, tt.want)
+		}
+	}
+}
+
+func TestZFSScrubWarnBoundary(t *testing.T) {
+	conf := newZFSConf(false)
+	now := time.Date(2026, 12, 12, 8, 0, 0, 0, time.Local)
+
+	for date, want := range map[string]zfsLevel{"Sat Nov  7 23:00:00 2026": zfsOK, "Fri Nov  6 23:00:00 2026": zfsWarning} {
+		lines := zfsScrubDone("0B", "0", date, conf, now)
+		if len(lines) == 0 || lines[0].level != want {
+			t.Errorf("scrub on %s: lines = %#v, want level %d", date, lines, want)
+		}
 	}
 }
 
