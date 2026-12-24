@@ -13,6 +13,7 @@ type Conf struct {
 	ZFS           ConfZFS           `yaml:"zfs"`
 	Updates       ConfUpdates       `yaml:"updates"`
 	Notifications ConfNotifications `yaml:"notifications"`
+	SSH           ConfSSH           `yaml:"ssh"`
 	SysInfo       ConfSysInfo       `yaml:"sysinfo"`
 	UserDrives    ConfDrives        `yaml:"user-drives"`
 	SystemDrives  ConfDrives        `yaml:"system-drives"`
@@ -45,6 +46,7 @@ func (c *Conf) Init() {
 	c.ZFS.Init()
 	c.Updates.Init()
 	c.Notifications.Init()
+	c.SSH.Init()
 	c.SysInfo.Init()
 	c.UserDrives.Init()
 	c.SystemDrives.Init()

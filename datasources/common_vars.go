@@ -115,6 +115,7 @@ var modules = map[string]moduleDef{
 	"zfs":           {GetZFS, func(c *Conf) ConfBase { return c.ZFS.ConfBase }, "ZFS Pools"},
 	"updates":       {GetUpdates, func(c *Conf) ConfBase { return c.Updates.ConfBase }, "Updates"},
 	"notifications": {GetNotifications, func(c *Conf) ConfBase { return c.Notifications.ConfBase }, "Notifications"},
+	"ssh":           {GetSSH, func(c *Conf) ConfBase { return c.SSH.ConfBase }, "SSH Logins"},
 	"sysinfo":       {GetSysInfo, func(c *Conf) ConfBase { return c.SysInfo.ConfBase }, "System Info"},
 	"user-drives":   {GetUserDrives, func(c *Conf) ConfBase { return c.UserDrives.ConfBase }, "User Drives"},
 	"system-drives": {GetSystemDrives, func(c *Conf) ConfBase { return c.SystemDrives.ConfBase }, "System Drives"},

@@ -170,6 +170,21 @@ global:
     - [docker, notifications]
 ```
 
+### SSH logins
+
+Shows the last SSH login (age, user, address and method) and the number of failed logins, read from the system log (opt-in, add `ssh` to `display`). Your own current session is left out. Many failed logins make the module a Warning or Critical. The log is kept in memory, so the history starts again after a reboot. See the [configuration reference](CONFIGURATION.md#ssh) for details.
+
+- `failed_hours` hours to look back for failed logins, default 24
+- `failed_warn` / `failed_crit` number of failed logins, default 5 / 20
+- `ignore` list of IP addresses that are left out, for example Home Assistant
+
+```yaml
+global:
+  display:
+    - [sysinfo]
+    - [docker, ssh]
+```
+
 ### Network
 
 - `show_ipv4` / `show_ipv6` show IPv4/IPv6 addresses in output
