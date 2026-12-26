@@ -326,16 +326,22 @@ func renderNotifications(list []notification, ignore []string, maxShown int, war
 // wrapSubject wraps the subject column so a row fits a fixed table width
 // instead of being cut off at the border
 func wrapSubject(outputTable table.Writer, rows []notification, now time.Time, tableConf TableConfig) {
-	width := tableConf.GetTableWidth()
-	if width <= 0 {
-		return
-	}
-
 	labelWidth, ageWidth := 0, 0
 	for _, item := range rows {
 		labelWidth = max(labelWidth, text.RuneWidthWithoutEscSequences(item.Event))
 		ageWidth = max(ageWidth, len(formatAge(item.Time, now)))
 	}
+	wrapThirdColumn(outputTable, labelWidth, ageWidth, tableConf)
+}
+
+// wrapThirdColumn wraps the last of three columns to the width the first two
+// leave in a table with a fixed width
+func wrapThirdColumn(outputTable table.Writer, firstWidth, secondWidth int, tableConf TableConfig) {
+	width := tableConf.GetTableWidth()
+	if width <= 0 {
+		return
+	}
+
 	overhead := notifyPlainOverhead
 	if tableConf.GetBorder() {
 		overhead = notifyBorderOverhead
@@ -343,6 +349,6 @@ func wrapSubject(outputTable table.Writer, rows []notification, now time.Time, t
 
 	outputTable.SetColumnConfigs([]table.ColumnConfig{
 		{Number: 1, Align: text.AlignRight},
-		{Number: 3, WidthMax: max(width-labelWidth-ageWidth-overhead, notifyMinSubject), WidthMaxEnforcer: text.WrapSoft},
+		{Number: 3, WidthMax: max(width-firstWidth-secondWidth-overhead, notifyMinSubject), WidthMaxEnforcer: text.WrapSoft},
 	})
 }

@@ -13,7 +13,6 @@
 | **Mover / cache pool** | Mover status, cache pool usage | Whether the mover is running; warns when the cache will overflow before the next mover run |
 | **Disk health** | `smartctl` (skips spun-down disks) | SMART status, NVMe wear, reallocated and pending sectors; could share a module with disk temperatures |
 | **Kernel problems** | Kernel log | Out-of-memory kills, I/O errors and hardware errors since boot |
-| **SSH logins** | `/var/log/syslog` | Last login with source address; number of failed login attempts |
 
 ## Extensions to existing modules
 

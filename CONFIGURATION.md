@@ -14,7 +14,7 @@ The configuration can also be edited in the webGUI under **Settings → MOTD**, 
 
 ## Full default configuration
 
-This is the configuration used when no `config.yaml` exists. Modules that are not listed in `global.display` (`compose`, `vms`, `ups`, `gpu`, `zfs`, `updates`, `notifications`) are not run, but their options are shown here with their defaults.
+This is the configuration used when no `config.yaml` exists. Modules that are not listed in `global.display` (`compose`, `vms`, `ups`, `gpu`, `zfs`, `updates`, `notifications`, `ssh`) are not run, but their options are shown here with their defaults.
 
 ```yaml
 global:
@@ -69,6 +69,12 @@ updates:
   ignore: []
 notifications:
   max_shown: 5
+  ignore: []
+ssh:
+  warnings_only: false
+  failed_hours: 24
+  failed_warn: 5
+  failed_crit: 20
   ignore: []
 sysinfo:
   border: false
@@ -148,6 +154,7 @@ Available module names:
 | `zfs` | [ZFS pool health](#zfs) | `zfs` |
 | `updates` | [Pending updates](#updates) | `updates` |
 | `notifications` | [Unread notifications](#notifications) | `notifications` |
+| `ssh` | [SSH logins](#ssh) | `ssh` |
 | `services` | [Services](#services) | `services` |
 | `networks` | [Network interfaces](#network) | `network` (singular) |
 | `user-drives` | [User drives](#user-drives-and-system-drives) | `user-drives` |
@@ -168,7 +175,7 @@ These options can be set in any module section and override the matching `global
 | `table_width` | int | Override `global.table_width`. |
 | `timeout` | int | Override `global.timeout`. |
 
-Two modules have different built-in defaults: `sysinfo` has `border: false`, and `user-drives` / `system-drives` have `warnings_only: false` (all drives are listed). Set the option in the module section to change that.
+Some modules have different built-in defaults: `sysinfo` has `border: false`, `user-drives` / `system-drives` have `warnings_only: false` (all drives are listed), and `ssh` has `warnings_only: false` (the last login is shown). Set the option in the module section to change that.
 
 ```yaml
 global:
@@ -399,6 +406,45 @@ notifications:
   ignore: [Nvidia Driver]
 ```
 
+### `ssh`
+
+Shows the last SSH login and the number of failed ones (opt-in, add `ssh` to `display`):
+
+```
+SSH Logins: Warning
+  Last login │ 2h │ root from 192.168.178.86 (publickey)
+Failed (24h) │ 12 │ 3 IPs, most from 203.0.113.9 (9)
+```
+
+- **Last login** is the latest successful login with its age (`45s`, `5m`, `3h`, `2d`), user, address and authentication method. The SSH session motd itself runs in is left out, so at login you see the login before yours. It is `none` when the log has no other login from an address that is not in `ignore`. The row never changes the status.
+- **Failed** counts connections on which a login was tried and none succeeded, within the last `failed_hours`. Several wrong passwords on one connection count once, and a typo followed by a successful login on the same connection does not count. A login that is aborted at the password prompt can count too. Connections that never try to log in, such as port scans, are not counted.
+- The module is a Warning from `failed_warn` and Critical from `failed_crit` failed logins, otherwise OK.
+- With `warnings_only: true` the last login is hidden, and the failed logins are only shown when they reach a threshold. Unlike in most modules, the default here is `false`.
+
+The logins are read from `/var/log/syslog` and its two latest rotated files (`syslog.1`, `syslog.2`). Unraid keeps this log in memory, so the history starts again after a reboot, and older entries are lost when the log is rotated often. Only logins through Unraid's SSH server are included, not the webGUI, its terminal or Tailscale SSH.
+
+The module is skipped when SSH is disabled in the Unraid settings (**Settings → Management Access**), and shows "Unavailable" when the log cannot be read.
+
+| Option | Type | Default | Description |
+| --- | --- | --- | --- |
+| `failed_hours` | int | `24` | Hours to look back for failed logins. `0` counts all in the log. |
+| `failed_warn` | int | `5` | Failed logins at or above which the module is a warning. `0` disables it. |
+| `failed_crit` | int | `20` | Failed logins at or above which the module is critical. `0` disables it. |
+| `ignore` | list of strings | `[]` | IP addresses whose logins are neither shown nor counted, successful or failed. Only single addresses, no ranges or host names; other entries have no effect. |
+| `warnings_only` | bool | `false` | When `true`, only show the failed logins, and only when they reach a threshold. |
+
+Put clients that log in automatically, such as Home Assistant or a backup job, in `ignore`. Otherwise they are usually the last login:
+
+```yaml
+global:
+  display:
+    - [sysinfo]
+    - [docker, ssh]
+ssh:
+  failed_warn: 3
+  ignore: [192.168.178.50]
+```
+
 ### `services`
 
 Checks system services by running `/etc/rc.d/rc.<name> status`. A service that is not running is shown in red and makes the module Critical. With `warnings_only`, running services are hidden.
@@ -441,7 +487,7 @@ Mounts of the same device (for example bind mounts) are shown once. A mount whos
 | `warn` | int | `70` | Used space in percent at or above which a drive is a warning. |
 | `crit` | int | `90` | Used space in percent at or above which a drive is critical. |
 | `show_zfs_datasets` | bool | `false` | Also list ZFS child datasets (for example `cache/appdata`), not only the pool root. |
-| `warnings_only` | bool | `false` | When `true`, only drives at or above `warn` are listed. Unlike other modules, the default here is `false`. |
+| `warnings_only` | bool | `false` | When `true`, only drives at or above `warn` are listed. Unlike in most modules, the default here is `false`. |
 
 Both sections are configured separately:
 
@@ -475,7 +521,7 @@ Without `--preview`, `--no-color`, `--json` or `--dump-config`, `motd` prints no
 
 `motd --json` prints the results of the modules in `display` as JSON, for example for Home Assistant or a script. It uses the same config file, but differs from the terminal output in these points:
 
-- Every module lists all its rows, even with `warnings_only: true`. Containers, VMs and notifications in `ignore` or `ignore_stopped` are still left out.
+- Every module lists all its rows, even with `warnings_only: true`. Containers, VMs, notifications and SSH addresses in `ignore` or `ignore_stopped` are still left out.
 - There is no header banner and no color codes. `--width` and `--no-color` have no effect, and `NO_COLOR` does not change the statuses.
 - `--check-config` and `--dump-config` take precedence over `--json`.
 - `--hide-unavailable` works the same way as in the terminal.
@@ -532,4 +578,4 @@ command_line:
       command_timeout: 30
 ```
 
-The state is the overall status, and each module is available as an attribute, for example `{{ state_attr('sensor.tower_status', 'modules')['user-drives'].status }}`. With many containers the `modules` attribute can be larger than the 16 KB Home Assistant's recorder stores. The sensor still works then, only the attribute is left out of the history.
+The state is the overall status, and each module is available as an attribute, for example `{{ state_attr('sensor.tower_status', 'modules')['user-drives'].status }}`. With many containers the `modules` attribute can be larger than the 16 KB Home Assistant's recorder stores. The sensor still works then, only the attribute is left out of the history. If you use the [`ssh`](#ssh) module, add the address of Home Assistant to its `ignore` list, otherwise its own logins are shown as the last login.
