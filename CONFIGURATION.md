@@ -14,7 +14,7 @@ The configuration can also be edited in the webGUI under **Settings → MOTD**, 
 
 ## Full default configuration
 
-This is the configuration used when no `config.yaml` exists. Modules that are not listed in `global.display` (`compose`, `vms`, `ups`, `gpu`, `zfs`, `updates`, `notifications`, `ssh`) are not run, but their options are shown here with their defaults.
+This is the configuration used when no `config.yaml` exists. Modules that are not listed in `global.display` (`compose`, `vms`, `ups`, `gpu`, `zfs`, `disks`, `updates`, `notifications`, `ssh`) are not run, but their options are shown here with their defaults.
 
 ```yaml
 global:
@@ -62,6 +62,13 @@ gpu:
   show_processes: true
 zfs:
   scrub_warn_days: 35
+disks:
+  warn: 0
+  crit: 0
+  wear_warn: 90
+  wear_crit: 100
+  show_unassigned: true
+  ignore: []
 updates:
   check_os: true
   check_plugins: true
@@ -107,7 +114,7 @@ Most modules show a status in their title: **OK** (green), **Warning** (yellow) 
 
 A module that runs over its [timeout](#global) shows **Timed out** in yellow instead, for example "Services: Timed out". It counts as unavailable, so `--hide-unavailable` hides it too and `--debug` logs it. The module is not cancelled, motd just stops waiting for it. All modules run in parallel and every timeout counts from the same start, so the slowest allowed module bounds the total wait, the times do not add up.
 
-`vms`, `ups`, `gpu` and `zfs` also limit their external command to 5 seconds. When it hits that limit the module shows "Unavailable", not "Timed out". A module timeout below 5 seconds cuts them off earlier, a higher one does not extend that limit.
+`vms`, `ups`, `gpu` and `zfs` also limit their external command to 5 seconds. When it hits that limit the module shows "Unavailable", not "Timed out". A module timeout below 5 seconds cuts them off earlier, a higher one does not extend that limit. `disks` gives its `nvme id-ctrl` calls 5 seconds altogether, but then uses the SSD temperature limits instead of becoming "Unavailable".
 
 ```yaml
 global:
@@ -152,6 +159,7 @@ Available module names:
 | `ups` | [UPS (NUT)](#ups) | `ups` |
 | `gpu` | [NVIDIA GPUs](#gpu) | `gpu` |
 | `zfs` | [ZFS pool health](#zfs) | `zfs` |
+| `disks` | [Disk health and temperatures](#disks) | `disks` |
 | `updates` | [Pending updates](#updates) | `updates` |
 | `notifications` | [Unread notifications](#notifications) | `notifications` |
 | `ssh` | [SSH logins](#ssh) | `ssh` |
@@ -361,6 +369,60 @@ The module is skipped when `zpool` is not installed or no pool is imported, and 
 | --- | --- | --- | --- |
 | `scrub_warn_days` | int | `35` | A last completed scrub more than this many calendar days ago is a warning (with `35`, from day 36). `0` turns the age check off; a pool that was never scrubbed is still a warning. |
 
+### `disks`
+
+Shows the temperature and health of each disk: array disks, pools and unassigned disks (opt-in, add `disks` to `display`). The Unraid boot flash drive is always left out, because Unraid has no temperature or SMART data for it, and so are empty slots. Whether a disk is mounted makes no difference. For disk usage see [`user-drives`](#user-drives-and-system-drives). With `warnings_only: false` it looks like this:
+
+```
+Disks: Warning
+         cache (nvme0n1) │ 32°C   │ healthy, wear 0%
+SanDisk SDSSDA120G (sdc) │ 37°C   │ healthy
+      WDC WD50NDZM (sda) │ asleep │ udma crc error count: 12
+```
+
+Array and pool disks are shown with their Unraid name, unassigned disks with their model (or their Unraid name such as `dev1` if the model is unknown), each with the device in brackets.
+
+motd reads the values Unraid has already collected and does not run `smartctl`, so it does not wake a disk that is spun down. Such a disk is shown as `asleep`, its health comes from the SMART data Unraid has stored for it, or is `n/a` if there is none. The values are as old as Unraid's last poll (**Settings → Disk Settings → Tunable (poll_attributes)**). A reading that is not available, for example from a USB adapter that does not support SMART, is shown as `n/a` and is not a warning.
+
+**Temperature.** By default the limits set in Unraid apply. For each disk the first one that is set is used:
+
+1. `warn` / `crit` of this module
+2. the limit set for that disk in Unraid
+3. for NVMe drives the limit the drive itself reports, if any (`nvme id-ctrl`)
+4. the limits for all disks in Unraid (**Settings → Disk Settings**), by default 45 / 55 °C for hard disks and 60 / 70 °C for SSDs
+
+As in Unraid, a disk is a warning or critical when it is *above* Unraid's limit or the drive's own limit, while `warn` and `crit` count from the given value on, as in the other modules. A limit of `0` in Unraid turns that check off. Temperatures are always in °C. Readings above 120 °C are treated as implausible and never cause a warning.
+
+**Health.** All problems of a disk are listed in its row, the worst one sets the color:
+
+- SMART attributes are judged by Unraid's rules: a warning when one of the watched attributes (by default 5, 187, 197, 198 and 199) has a raw value above 0, or when any attribute is failing now. Changes to these rules in Unraid's SMART settings, for all disks or a single one, are respected.
+- SMART warnings you acknowledged on Unraid's Dashboard are marked `(acknowledged)` and no longer count, until Unraid withdraws the acknowledgement, for example because a value got worse. As in Unraid, it covers all attributes of the disk.
+- A failed SMART overall check is critical, if Unraid's data contains its result.
+- NVMe drives, which Unraid does not check: a critical warning flag or available spare below the drive's threshold is critical, media errors are a warning, and the used endurance the drive reports (`wear N%`, not the used space) is checked against `wear_warn` and `wear_crit`. It can exceed 100 %.
+- Read errors counted by Unraid are a warning.
+- A disk that Unraid reports as disabled, missing, wrong or faulty is critical. One with invalid contents, for example while it is rebuilt, is a warning.
+
+With `warnings_only` (the global default) only disks with a problem are listed, so a healthy server shows just "Disks: OK". The module is skipped when there is no disk to show, and shows "Unavailable" when Unraid's disk list cannot be read.
+
+| Option | Type | Default | Description |
+| --- | --- | --- | --- |
+| `warn` | int | `0` | Temperature in °C at or above which any disk is a warning. `0` uses the limits set in Unraid. |
+| `crit` | int | `0` | Temperature in °C at or above which any disk is critical. `0` uses the limits set in Unraid. |
+| `wear_warn` | int | `90` | Used endurance of an NVMe drive in percent at or above which it is a warning. `0` disables it. |
+| `wear_crit` | int | `100` | Used endurance of an NVMe drive in percent at or above which it is critical. `0` disables it. |
+| `show_unassigned` | bool | `true` | Include unassigned disks, which belong neither to the array nor to a pool. |
+| `ignore` | list of strings | `[]` | Disks that are never shown and never cause a warning, by Unraid name (`disk1`, `cache`, `dev1`), device (`sda`) or the identification shown on Unraid's **Main** page (model and serial number, without the size and device behind it). Names and devices of unassigned disks can change after a reboot, the identification does not. |
+
+```yaml
+global:
+  display:
+    - [sysinfo]
+    - [docker, disks]
+disks:
+  warnings_only: false   # list all disks with their temperature
+  ignore: [sdc]
+```
+
 ### `updates`
 
 Shows pending updates for Unraid OS, plugins and Docker containers (opt-in, add `updates` to `display`). motd does not check for updates itself and never goes online. It reads the results that Unraid's own update checks leave on the server, so it shows the state of the last check:
@@ -535,7 +597,7 @@ Without `--preview`, `--no-color`, `--json`, `--dump-config`, `--check-config`, 
 
 `motd --json` prints the results of the modules in `display` as JSON, for example for Home Assistant or a script. It uses the same config file, but differs from the terminal output in these points:
 
-- Every module lists all its rows, even with `warnings_only: true`. Containers, VMs, notifications and SSH addresses in `ignore` or `ignore_stopped` are still left out.
+- Every module lists all its rows, even with `warnings_only: true`. Containers, VMs, disks, notifications and SSH addresses in `ignore` or `ignore_stopped` are still left out.
 - There is no header banner and no color codes. `--width` and `--no-color` have no effect, and `NO_COLOR` does not change the statuses.
 - `--check-config` and `--dump-config` take precedence over `--json`.
 - `--hide-unavailable` works the same way as in the terminal.
