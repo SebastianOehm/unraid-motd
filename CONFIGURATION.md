@@ -162,7 +162,19 @@ Available module names:
 
 Note that the network module is called `networks` in `display`, but its options live under `network`.
 
-Unknown module names in `display` are skipped. A row may hold more than two modules, but with the default `table_width` of 60 two modules already need about 120 columns. On a narrow terminal, use one module per row or lower `table_width`.
+Unknown module names in `display` are skipped. In the webGUI, `display` can also be arranged [with the mouse](#layout-on-the-settings-page). A row may hold more than two modules, but with the default `table_width` of 60 two modules already need about 120 columns. On a narrow terminal, use one module per row or lower `table_width`.
+
+### Layout on the settings page
+
+The **Modules** table under **Settings → MOTD** shows `display`: each table row is one row, with its modules in the order they are printed.
+
+- Drag a module onto another one to place it before or behind it, to the **+** at the end of a row to add it there, or to the upper or lower edge of a row to give it a new row. An orange mark shows where it goes.
+- **✕** removes a module. Modules that are in no row are listed under **Not shown**, the **+** there adds one in a new row at the end. A removed unknown name is not listed there.
+- With the keyboard, select a module with Tab. The arrow keys move it, Delete removes it.
+
+Each change is written to the YAML editor below the table and is not saved until you click **Save**. Only `display` is replaced, all other lines including their comments stay as they are. Comments inside the replaced `display` lines, between or behind the rows, are lost when the layout changes. The page tells you when that happens. Empty rows are dropped. Unknown module names are kept and marked as unknown.
+
+The table is hidden while the YAML is invalid. Sometimes the layout cannot be replaced safely, for example with `global: {...}` in one line, with an empty `global:` or in some files with several YAML documents. The page then reports it and leaves the YAML unchanged, edit `display` by hand there.
 
 ## Options available in every module
 
@@ -507,6 +519,8 @@ system-drives:
 | `-c`, `--config <file>` | `CONFIG_FILE` | Config file to read. Default `/boot/config/plugins/motd/config.yaml`. |
 | `--dump-config` | | Print the applied configuration (file plus defaults) as YAML and exit. |
 | `--check-config` | | Validate the config file and exit. Prints `OK`, or the error with exit code 1: a missing file, a YAML error or a negative `padding`. |
+| `--layout` | | Print all module names with their titles and the layout (`display`) that applies for the config file, without empty rows, as JSON and exit (used by the settings page). |
+| `--set-layout <json>` | | Print the same JSON with the text of the config file changed to a new layout in `config`, and exit (used by the settings page). The layout is a JSON list of rows, for example `'[["sysinfo"],["docker","cpu"]]'`. The file itself is not changed. |
 | `--preview` | | Render the output even when not running in a terminal (used by the settings page). |
 | `--width <n>` | | Width used for `--preview`, and for `--no-color` when not attached to a terminal. Default 80. In all other cases the terminal width is used. |
 | `--no-color` | `NO_COLOR` | Print the output without color codes, including the header banner. Status words and table borders are still printed. The flag also renders when `motd` is not attached to a terminal, for example from cron, a script or `ssh tower motd --no-color`. `NO_COLOR` (see [no-color.org](https://no-color.org)) turns color off with any non-empty value, but it does not make `motd` print without a terminal. |
@@ -515,7 +529,7 @@ system-drives:
 | `--debug` | `DEBUG` | Print debug log and timing of each module to stderr. |
 | `--log-level <level>` | `LOG_LEVEL` | Print the log to stderr from this level on (for example `info`, `warn`, `error`). Overrides the `debug` level of `--debug`, so `--debug --log-level error` prints only errors, without the timings. |
 
-Without `--preview`, `--no-color`, `--json` or `--dump-config`, `motd` prints nothing when it is not attached to a terminal, so it does not disturb scripts or `scp`.
+Without `--preview`, `--no-color`, `--json`, `--dump-config`, `--check-config`, `--layout` or `--set-layout`, `motd` prints nothing when it is not attached to a terminal, so it does not disturb scripts or `scp`.
 
 ## JSON output
 

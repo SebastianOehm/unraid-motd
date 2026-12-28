@@ -22,6 +22,8 @@ All options, defaults and module behavior are described in detail in the [config
 
 The configuration can also be edited in the webGUI under **Settings → MOTD**. If no `config.yaml` exists yet, the page shows the defaults.
 
+- **Modules** is a table of the modules, each table row is one row of the MOTD. Drag modules to arrange them, **✕** removes one and **+** under **Not shown** adds one. The table changes only `global.display` in the YAML below it. All other options are edited in the YAML. See [Layout](CONFIGURATION.md#layout-on-the-settings-page) for details.
+- **YAML configuration** is the full configuration. The module table follows your edits when you leave the editor.
 - **Preview** renders the current editor content as it would appear at login, without saving it.
 - **Save** validates the YAML and writes it to `/boot/config/plugins/motd/config.yaml`. Invalid YAML is rejected with the parser error, and the existing file is left unchanged.
 - **Load defaults** replaces the editor content with the default configuration (not saved until you click **Save**).

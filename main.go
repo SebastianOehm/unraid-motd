@@ -25,7 +25,10 @@ import (
 
 var defaultCfgPath = "/boot/config/plugins/motd/config.yaml"
 
-var errNegativePadding = errors.New("global.padding must not be negative")
+var (
+	errNegativePadding = errors.New("global.padding must not be negative")
+	errLayoutNull      = errors.New("--set-layout: expected a list of rows, got null")
+)
 
 func makeTable(buf *strings.Builder, padding int) (table *tablewriter.Table) {
 	table = tablewriter.NewWriter(buf)
@@ -95,6 +98,8 @@ var args struct {
 	Width           int    `arg:"--width"                                 help:"Width when not using the terminal size (--preview, or --no-color without a terminal; default 80)"`
 	CheckConfig     bool   `arg:"--check-config"                          help:"Validate the config file and exit (exit code 1 on error)"`
 	JSON            bool   `arg:"--json"                                  help:"Print the module results as JSON, also without a terminal"`
+	Layout          bool   `arg:"--layout"                                help:"Print the modules and the layout of the config file as JSON (for the settings page)"`
+	SetLayout       string `arg:"--set-layout"                            help:"Print the config file with a new layout, given as JSON list of rows, without writing it (for the settings page)"`
 }
 
 const defaultWidth = 80
@@ -335,6 +340,55 @@ func validateConfigFile(path string) error {
 	return nil
 }
 
+// layoutOutput is the document printed by --layout and --set-layout
+type layoutOutput struct {
+	Modules []datasources.LayoutModule `json:"modules"`
+	Display [][]string                 `json:"display"`
+	// Config is the new file content, only for --set-layout
+	Config          *string `json:"config,omitempty"`
+	CommentsRemoved bool    `json:"comments_removed,omitempty"`
+}
+
+// buildLayout reads the layout of a config file. With newLayout (JSON) it also returns the config text using
+// that layout. The file itself is never written, a missing one counts as empty.
+func buildLayout(path, newLayout string) (out layoutOutput, err error) {
+	raw, err := os.ReadFile(path)
+	if err != nil && !errors.Is(err, os.ErrNotExist) {
+		return out, fmt.Errorf("config file: %w", err)
+	}
+	text := string(raw)
+	if newLayout != "" {
+		var display [][]string
+		if err := json.Unmarshal([]byte(newLayout), &display); err != nil {
+			return out, fmt.Errorf("--set-layout: %w", err)
+		}
+		if display == nil {
+			return out, errLayoutNull
+		}
+		text, out.CommentsRemoved, err = datasources.SetLayout(text, display)
+		if err != nil {
+			return out, err //nolint:wrapcheck // the message is shown on the settings page as it is
+		}
+		out.Config = &text
+	}
+	out.Modules = datasources.LayoutModules()
+	out.Display, err = datasources.ParseLayout(text)
+
+	return out, err //nolint:wrapcheck // the message is shown on the settings page as it is
+}
+
+// printLayout prints the result of buildLayout as JSON, exiting with code 1 on error
+func printLayout() {
+	out, err := buildLayout(args.ConfigFile, args.SetLayout)
+	if err == nil {
+		err = json.NewEncoder(os.Stdout).Encode(out)
+	}
+	if err != nil {
+		_, _ = fmt.Fprintln(os.Stderr, err)
+		os.Exit(1)
+	}
+}
+
 func main() {
 	args.ConfigFile = defaultCfgPath
 	arg.MustParse(&args)
@@ -344,6 +398,11 @@ func main() {
 	// Validate the config only (used by the settings page)
 	if args.CheckConfig {
 		checkConfig()
+
+		return
+	}
+	if args.Layout || args.SetLayout != "" {
+		printLayout()
 
 		return
 	}

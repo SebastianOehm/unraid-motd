@@ -175,3 +175,40 @@ func TestMakeTableNegativePadding(t *testing.T) {
 		t.Errorf("output = %q", buf.String())
 	}
 }
+
+func TestBuildLayout(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "config.yaml")
+	const text = "global:\n  display:\n    - [cpu]\n"
+	if err := os.WriteFile(path, []byte(text), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	out, err := buildLayout(path, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if out.Config != nil || len(out.Display) != 1 || len(out.Modules) == 0 {
+		t.Errorf("unexpected layout: %+v", out)
+	}
+
+	out, err = buildLayout(path, `[["docker","cpu"]]`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := "global:\n  display:\n    - [docker, cpu]\n"; out.Config == nil || *out.Config != want {
+		t.Errorf("config = %v, want %q", out.Config, want)
+	}
+	if got, _ := os.ReadFile(path); string(got) != text {
+		t.Errorf("the file was changed: %q", got)
+	}
+
+	for _, layout := range []string{"null", "{}", `["cpu"]`, `[[1]]`, "x"} {
+		if _, err := buildLayout(path, layout); err == nil {
+			t.Errorf("%s: expected an error", layout)
+		}
+	}
+
+	if out, err = buildLayout(filepath.Join(t.TempDir(), "missing.yaml"), ""); err != nil || len(out.Display) == 0 {
+		t.Errorf("missing file: %+v, %v", out, err)
+	}
+}

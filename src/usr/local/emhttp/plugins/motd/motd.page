@@ -27,9 +27,36 @@ if (is_file($motdCfg)) {
 #motd-status.ok { color:#4c8c2b; }
 #motd-status.err { color:#c0392b; white-space:pre-wrap; }
 #motd-preview { display:none; background:#1e1e1e; color:#d4d4d4; font-family:monospace; padding:10px; margin-top:15px; overflow-x:auto; white-space:pre; }
+#motd-form { margin-bottom:15px; }
+#motd-form[hidden], #motd-form-error[hidden] { display:none; }
+.motd-table { box-sizing:border-box; width:fit-content; max-width:100%; margin-top:8px; border:1px solid rgba(128,128,128,0.5); overflow-x:auto; }
+.motd-tr { display:grid; grid-template-columns:44px repeat(var(--motd-cols, 1), var(--motd-col, 190px)) 34px; width:max-content; }
+.motd-tr + .motd-tr { border-top:1px solid rgba(128,128,128,0.5); }
+.motd-tr > * { box-sizing:border-box; min-width:0; min-height:46px; padding:6px 8px; display:flex; align-items:center; }
+.motd-tr > * + * { border-left:1px solid rgba(128,128,128,0.5); }
+.motd-head > * { min-height:28px; font-weight:bold; background:rgba(128,128,128,0.2); }
+.motd-num { justify-content:center; opacity:0.7; }
+.motd-more { justify-content:center; color:rgba(128,128,128,0.9); }
+.motd-new > .motd-new-text { grid-column:2 / -1; font-style:italic; opacity:0.6; }
+.motd-pool { display:flex; flex-wrap:wrap; gap:8px; align-items:center; padding:8px; min-height:34px; margin-top:8px; border:1px solid rgba(128,128,128,0.5); }
+.motd-form-title { font-weight:bold; margin:12px 0 6px 0; }
+.motd-hint { margin-top:6px; font-size:0.9em; opacity:0.8; }
+.motd-chip { box-sizing:border-box; max-width:100%; display:inline-flex; align-items:center; gap:2px; padding:4px 6px 4px 10px; border:1px solid rgba(128,128,128,0.7); border-radius:4px; background:rgba(128,128,128,0.15); cursor:grab; }
+.motd-chip.unknown { border-color:#c0392b; border-style:dashed; }
+.motd-chip.dragged { opacity:0.4; }
+.motd-chip:focus-visible { outline:2px solid #e68a00; }
+.motd-over { box-shadow:inset 0 0 0 2px #e68a00; }
+.insert-left { box-shadow:inset 4px 0 0 #e68a00; }
+.insert-right { box-shadow:inset -4px 0 0 #e68a00; }
+.insert-above { box-shadow:inset 0 4px 0 #e68a00; }
+.insert-below { box-shadow:inset 0 -4px 0 #e68a00; }
+.motd-chip-name { margin-right:6px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+#motd-form button { all:unset; box-sizing:border-box; min-width:24px; height:24px; line-height:24px; text-align:center; border-radius:3px; cursor:pointer; color:inherit; font-size:13px; }
+#motd-form button:hover { background:rgba(128,128,128,0.35); }
+#motd-form button:focus-visible { outline:2px solid #e68a00; }
 </style>
 
-<p>Edit the YAML configuration of the login MOTD. Preview renders it without saving; Save validates and writes <code>/boot/config/plugins/motd/config.yaml</code>.</p>
+<p>Choose and arrange the modules of the login MOTD, or edit its YAML configuration below. Preview renders it without saving; Save validates and writes <code>/boot/config/plugins/motd/config.yaml</code>.</p>
 <?php if ($motdIsDefault): ?>
 <p><em>No config.yaml yet &mdash; showing defaults. Saving creates the file.</em></p>
 <?php endif; ?>
@@ -37,6 +64,16 @@ if (is_file($motdCfg)) {
 <p style="color:#c0392b"><strong>Could not read <code><?=htmlspecialchars($motdCfg)?></code>.</strong> Saving is disabled so the file is not overwritten. Reload the page to try again.</p>
 <?php endif; ?>
 
+<div id="motd-form" hidden>
+<div class="motd-form-title">Modules</div>
+<div>Each table row is one row of the MOTD, its modules are printed side by side. Drag modules to arrange them, between two rows for a new one. Changes go into the YAML below and take effect with Save.</div>
+<div id="motd-rows" class="motd-table"></div>
+<div id="motd-width-hint" class="motd-hint"></div>
+<div class="motd-form-title">Not shown</div>
+<div id="motd-pool" class="motd-pool"></div>
+</div>
+<p id="motd-form-error" hidden></p>
+<div class="motd-form-title">YAML configuration</div>
 <textarea id="motd-config" spellcheck="false" rows="25"><?=htmlspecialchars($motdText)?></textarea>
 <p>
   <input type="button" id="motd-btn-preview" value="Preview">
@@ -101,18 +138,309 @@ function ansiToHtml(str) {
   var $btns = $('#motd-btn-preview, #motd-btn-save, #motd-btn-defaults');
   var $status = $('#motd-status');
   function setStatus(text, cls) { $status.attr('class', cls || '').text(text); }
-  function call(action, cb) {
-    $btns.prop('disabled', true);
-    setStatus('Working...', '');
-    $.post('/plugins/motd/include/action.php',
-           {action: action, config: $('#motd-config').val(), csrf_token: motdCsrf}, cb, 'json')
-      .fail(function (xhr) {
-        var msg = 'Request failed (' + xhr.status + ')';
-        try { if (xhr.responseJSON && xhr.responseJSON.error) msg = xhr.responseJSON.error; } catch (e) {}
-        setStatus(msg, 'err');
-      })
-      .always(function () { $btns.not('[data-locked]').prop('disabled', false); });
+  var $config = $('#motd-config');
+  var readError = <?=json_encode($motdReadError)?>;
+
+  // Requests run one after the other, so Save and Preview always see the result of earlier form changes
+  var queue = Promise.resolve();
+  function enqueue(job) { queue = queue.then(job).catch(function (e) { setStatus('Error: ' + e, 'err'); }); }
+  // Always resolves, a failed request looks like a reply with ok: false
+  function post(data) {
+    data.csrf_token = motdCsrf;
+    return new Promise(function (resolve) {
+      $.post('/plugins/motd/include/action.php', data, null, 'json')
+        .done(function (res) { resolve(res || {ok: false, error: 'Empty reply'}); })
+        .fail(function (xhr) {
+          var msg = 'Request failed (' + xhr.status + ')';
+          try { if (xhr.responseJSON && xhr.responseJSON.error) msg = xhr.responseJSON.error; } catch (e) {}
+          resolve({ok: false, error: msg});
+        });
+    });
   }
+  function call(action, cb) {
+    var failures = form.failures;
+    $btns.prop('disabled', true);
+    enqueue(function () {
+      // A form change made before the click could not be applied: keep its error, do not save without it
+      if (form.failures !== failures && action !== 'defaults') return;
+      setStatus('Working...', '');
+      return post({action: action, config: $config.val()}).then(cb);
+    });
+    enqueue(function () { $btns.not('[data-locked]').prop('disabled', false); });
+  }
+
+  // Module form. The editor text is the only source: the form is read from it and every change is written to it.
+  // synced is the text the form was read from, pending counts form changes that are not in the editor yet.
+  var form = {modules: [], display: null, synced: null, pending: 0, failures: 0, drag: null};
+
+  function syncForm() {
+    if (readError) return;
+    form.synced = null;
+    enqueue(function () {
+      var text = $config.val();
+      return post({action: 'layout', config: text}).then(function (res) {
+        form.synced = text;
+        form.display = res.ok ? res.display : null;
+        if (res.ok) form.modules = res.modules;
+        $('#motd-form').prop('hidden', !res.ok);
+        $('#motd-form-error').prop('hidden', res.ok)
+          .text(res.ok ? '' : 'The module form is not available: ' + (res.error || 'unknown error'));
+        if (res.ok) renderForm();
+      });
+    });
+  }
+
+  function changeLayout(display, focus) {
+    // Edited by hand since the form was read: show that state first instead of overwriting it
+    if ($config.val() !== form.synced) {
+      setStatus('The form is being updated from the YAML. Please repeat the change.', '');
+      syncForm();
+      return;
+    }
+    display = display.filter(function (row) { return row.length > 0; });
+    if (JSON.stringify(display) === JSON.stringify(form.display)) {
+      renderForm(focus);
+      return;
+    }
+    form.display = display;
+    form.pending++;
+    renderForm(focus);
+    enqueue(function () {
+      var text = $config.val();
+      return post({action: 'set_layout', config: text, display: JSON.stringify(display)}).then(function (res) {
+        form.pending--;
+        if (res.ok && $config.val() === text) {
+          $config.val(res.config);
+          form.synced = $config.val();
+          if (!form.pending && JSON.stringify(res.display) !== JSON.stringify(form.display)) {
+            form.display = res.display;
+            renderForm();
+          }
+          setStatus(res.comments_removed ? 'Layout changed (not saved yet). Comments between the display rows were removed.'
+                                         : 'Layout changed (not saved yet)', '');
+          return;
+        }
+        form.failures++;
+        setStatus(res.ok ? 'The YAML was edited meanwhile, the form change was not applied.'
+                         : res.error || 'Could not change the layout', 'err');
+        syncForm();
+      });
+    });
+  }
+
+  function copyLayout() { return form.display.map(function (row) { return row.slice(); }); }
+
+  // Moves a module up or down: out of a shared row into its own one, or from its own row into the next one
+  function moveVertical(r, c, dir) {
+    var rows = copyLayout();
+    var name = rows[r][c];
+    if (rows[r].length > 1) {
+      rows[r].splice(c, 1);
+      rows.splice(dir < 0 ? r : r + 1, 0, [name]);
+    } else {
+      rows[r + dir].push(name);
+      rows.splice(r, 1);
+    }
+    return rows;
+  }
+
+  // Drops the dragged module into row r before position c, or into a new row before r when c is null
+  function dropModule(from, r, c) {
+    var rows = copyLayout();
+    if (from.row !== undefined) {
+      rows[from.row].splice(from.col, 1);
+      if (c !== null && r === from.row && c > from.col) c--;
+    }
+    if (c === null) rows.splice(r, 0, [from.name]); else rows[r].splice(c, 0, from.name);
+    changeLayout(rows);
+  }
+
+  function moduleTitle(name) {
+    var found = form.modules.filter(function (m) { return m.name === name; })[0];
+    return found ? found.title : null;
+  }
+
+  function button(symbol, label, onClick) {
+    return $('<button type="button">').text(symbol).attr({title: label, 'aria-label': label}).click(onClick);
+  }
+
+  var marks = 'motd-over insert-left insert-right insert-above insert-below';
+  function clearMarks() {
+    $('#motd-form').find('.' + marks.split(' ').join(', .')).removeClass(marks);
+  }
+
+  function endDrag() {
+    form.drag = null;
+    clearMarks();
+    $('#motd-form').find('.dragged').removeClass('dragged');
+  }
+
+  function chip(name, drag) {
+    var title = moduleTitle(name);
+    return $('<span class="motd-chip" draggable="true">')
+      .attr({'data-name': name, title: title === null ? 'Unknown module, motd skips it' : name})
+      .toggleClass('unknown', title === null)
+      .append($('<span class="motd-chip-name">').text(title === null ? name + ' (unknown)' : title))
+      .on('dragstart', function (e) {
+        form.drag = drag;
+        e.originalEvent.dataTransfer.effectAllowed = 'move';
+        e.originalEvent.dataTransfer.setData('text/plain', name);
+        $(this).addClass('dragged');
+      })
+      .on('dragend', endDrag);
+  }
+
+  // locate returns what a drop at the mouse position does: the element and class to mark it, and the action
+  function dropZone($el, locate) {
+    return $el.on('dragover', function (e) {
+      if (!form.drag) return;
+      e.preventDefault();
+      clearMarks();
+      var target = locate(e.originalEvent);
+      target.$el.addClass(target.mark);
+    }).on('dragleave', function (e) {
+      if (!$el[0].contains(e.originalEvent.relatedTarget)) clearMarks();
+    }).on('drop', function (e) {
+      var from = form.drag;
+      if (!from) return;
+      e.preventDefault();
+      var target = locate(e.originalEvent);
+      // The dragged element is replaced below, its dragend may never arrive
+      endDrag();
+      target.drop(from);
+    });
+  }
+
+  // Near the upper or lower edge of a row: new row. Else into the row, before or behind the module at the mouse.
+  function locateInRow($row, r, count, e) {
+    function target($el, mark, row, col) {
+      return {$el: $el, mark: mark, drop: function (from) { dropModule(from, row, col); }};
+    }
+    var box = $row[0].getBoundingClientRect(), y = (e.clientY - box.top) / box.height;
+    if (y < 0.25) return target($row, 'insert-above', r, null);
+    if (y > 0.75) return target($row, 'insert-below', r + 1, null);
+    var $cells = $row.children('.motd-cell');
+    for (var i = 0; i < count; i++) {
+      var cell = $cells[i].getBoundingClientRect();
+      if (e.clientX < cell.left + cell.width / 2) return target($cells.eq(i), 'insert-left', r, i);
+      if (e.clientX < cell.right) return target($cells.eq(i), 'insert-right', r, i + 1);
+    }
+    var $more = $row.children('.motd-more');
+    var full = count === $cells.length || e.clientX >= $more[0].getBoundingClientRect().left;
+    return target(full ? $more : $cells.eq(count), 'motd-over', r, count);
+  }
+
+  function removeModule(r, c) {
+    var rows = copyLayout();
+    var name = rows[r].splice(c, 1)[0];
+    changeLayout(rows, {name: name, button: true});
+  }
+
+  // Keyboard alternative to dragging: arrow keys move the focused module, Delete removes it
+  function moveByKey(key, r, c) {
+    var rows = copyLayout(), row = rows[r], name = row[c];
+    if (key === 'Delete') {
+      removeModule(r, c);
+      return true;
+    }
+    if (key === 'ArrowLeft' && c > 0) {
+      row[c] = row[c - 1];
+      row[c - 1] = name;
+    } else if (key === 'ArrowRight' && c < row.length - 1) {
+      row[c] = row[c + 1];
+      row[c + 1] = name;
+    } else if ((key === 'ArrowUp' && (row.length > 1 || r > 0)) || (key === 'ArrowDown' && (row.length > 1 || r < rows.length - 1))) {
+      rows = moveVertical(r, c, key === 'ArrowUp' ? -1 : 1);
+    } else {
+      return false;
+    }
+    changeLayout(rows, {name: name});
+    return true;
+  }
+
+  function rowChip(name, r, c) {
+    var label = moduleTitle(name) || name;
+    return chip(name, {name: name, row: r, col: c})
+      .attr({tabindex: 0, role: 'group', 'aria-label': label + ', move with the arrow keys'})
+      .on('keydown', function (e) {
+        if (e.target === this && moveByKey(e.key, r, c)) e.preventDefault();
+      })
+      .append(button('\u2715', 'Remove ' + label, function () { removeModule(r, c); }));
+  }
+
+  function tableRow(cls, first) {
+    return $('<div class="motd-tr">').addClass(cls).append($('<div class="motd-num">').text(first));
+  }
+
+  function renderRow(row, r, cols) {
+    var $row = tableRow('motd-row', r + 1);
+    for (var c = 0; c < cols; c++) {
+      $('<div class="motd-cell">').append(c < row.length ? rowChip(row[c], r, c) : null).appendTo($row);
+    }
+    $('<div class="motd-more">').text('+').attr('title', 'Drop a module here to add it to the end of this row').appendTo($row);
+    return dropZone($row, function (e) { return locateInRow($row, r, row.length, e); });
+  }
+
+  // All columns are as wide as the widest module, shown or not, so the table keeps its width when modules move
+  function fitColumns() {
+    var table = $('#motd-rows')[0];
+    table.style.setProperty('--motd-col', 'max-content');
+    var widest = Math.max.apply(null, $('#motd-form .motd-chip').get().map(function (el) {
+      return el.getBoundingClientRect().width;
+    }));
+    // 17: padding and border of a cell. Not measurable while the page is hidden, a long unknown name is cut off.
+    if (widest > 0) table.style.setProperty('--motd-col', Math.min(Math.ceil(widest) + 17, 340) + 'px');
+    else table.style.removeProperty('--motd-col');
+  }
+
+  function renderForm(focus) {
+    var longest = form.display.reduce(function (n, row) { return Math.max(n, row.length); }, 0);
+    var cols = Math.max(longest, 1);
+    var $head = tableRow('motd-head', 'Row');
+    for (var c = 1; c <= cols; c++) $head.append($('<div>').text('Column ' + c));
+    $head.append('<div>');
+    var $rows = $('#motd-rows').empty().append($head);
+    $rows[0].style.setProperty('--motd-cols', cols);
+    form.display.forEach(function (row, r) { $rows.append(renderRow(row, r, cols)); });
+    var $new = tableRow('motd-new', '').append('<div class="motd-new-text">Drop here for a new row</div>').appendTo($rows);
+    dropZone($new, function () {
+      return {$el: $new, mark: 'motd-over', drop: function (from) { dropModule(from, form.display.length, null); }};
+    });
+    $('#motd-width-hint').text(longest > 2 ? 'With the default table width, a row with ' + longest +
+      ' modules needs a terminal with about ' + longest * 60 + ' columns.' : '');
+
+    var used = [].concat.apply([], form.display);
+    var $pool = $('#motd-pool').empty();
+    form.modules.forEach(function (m) {
+      if (used.indexOf(m.name) >= 0) return;
+      chip(m.name, {name: m.name}).append(button('+', 'Add ' + m.title, function () {
+        changeLayout(copyLayout().concat([[m.name]]), {name: m.name, button: true});
+      })).appendTo($pool);
+    });
+    if (!$pool.children().length) $pool.text('All modules are shown.');
+
+    fitColumns();
+
+    // The modules are new elements, keep the keyboard focus on the changed one
+    if (focus) {
+      var $chip = $('#motd-form .motd-chip').filter(function () { return $(this).attr('data-name') === focus.name; }).first();
+      (focus.button ? $chip.find('button') : $chip).focus();
+    }
+  }
+
+  dropZone($('#motd-pool'), function () {
+    return {$el: $('#motd-pool'), mark: 'motd-over', drop: function (from) {
+      if (from.row === undefined) return;
+      var rows = copyLayout();
+      rows[from.row].splice(from.col, 1);
+      changeLayout(rows);
+    }};
+  });
+  // Text gets another width when the web font arrives after the first measurement
+  if (document.fonts && document.fonts.ready) document.fonts.ready.then(function () { if (form.display) fitColumns(); });
+  $config.on('change', syncForm);
+  syncForm();
+
   $('#motd-btn-preview').click(function () {
     call('preview', function (res) {
       if (res.output !== undefined) $('#motd-preview').html(ansiToHtml(res.output)).show();
@@ -127,7 +455,7 @@ function ansiToHtml(str) {
   });
   $('#motd-btn-defaults').click(function () {
     call('defaults', function (res) {
-      if (res.ok) { $('#motd-config').val(res.output); setStatus('Defaults loaded (not saved yet)', ''); }
+      if (res.ok) { $config.val(res.output); syncForm(); setStatus('Defaults loaded (not saved yet)', ''); }
       else setStatus(res.error || 'Failed', 'err');
     });
   });
