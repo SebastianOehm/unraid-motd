@@ -27,4 +27,3 @@
 |---|---|
 | **Notify via cron** | Optionally send motd warnings as Unraid notifications |
 | **Stricter config check** | Warn about unknown keys and unknown module names in `display` in `--check-config` and on the settings page; existing configs keep working |
-| **Settings form** | Choose and arrange modules with a form on the settings page instead of only editing the YAML; the YAML editor stays available |

@@ -55,13 +55,29 @@ function motd_run(string $args): array {
     return [implode("\n", $out), $rc];
 }
 
+// Checks the layout sent by the form (JSON list of rows, each a list of module names) and
+// encodes it again. The result is plain ASCII, escapeshellarg may drop other characters.
+function motd_layout_arg($json): ?string {
+    $rows = is_string($json) && strlen($json) <= 16384 ? json_decode($json, true) : null;
+    if (!is_array($rows) || array_values($rows) !== $rows) {
+        return null;
+    }
+    foreach ($rows as $row) {
+        if (!is_array($row) || array_values($row) !== $row || array_filter($row, 'is_string') !== $row) {
+            return null;
+        }
+    }
+    $arg = json_encode($rows);
+    return $arg !== false ? $arg : null;
+}
+
 if (($_SERVER['REQUEST_METHOD'] ?? '') !== 'POST') {
     motd_fail('Method not allowed', 405);
 }
 // CSRF: emhttp's local_prepend.php validates csrf_token on every POST and removes it from $_POST
 
 $action = $_POST['action'] ?? '';
-if (!in_array($action, ['preview', 'save', 'defaults'], true)) {
+if (!in_array($action, ['preview', 'save', 'defaults', 'layout', 'set_layout'], true)) {
     motd_fail('Unknown action');
 }
 $config = $_POST['config'] ?? '';
@@ -87,6 +103,15 @@ if ($action === 'defaults') {
     motd_reply(['ok' => true, 'output' => implode("\n", $out) . "\n"]);
 }
 
+$layoutArgs = '--layout';
+if ($action === 'set_layout') {
+    $layout = motd_layout_arg($_POST['display'] ?? null);
+    if ($layout === null) {
+        motd_fail('Invalid layout');
+    }
+    $layoutArgs = '--set-layout ' . escapeshellarg($layout);
+}
+
 $tmp = tempnam(sys_get_temp_dir(), 'motd');
 if ($tmp === false || file_put_contents($tmp, $config) === false) {
     if ($tmp !== false) {
@@ -110,6 +135,15 @@ if ($action === 'preview') {
         } else {
             $result = ['ok' => true, 'output' => $output];
         }
+    }
+} elseif ($action === 'layout' || $action === 'set_layout') {
+    // Neither writes the config file: set_layout returns the changed text for the editor
+    [$output, $rc] = motd_run("$layoutArgs -c $t");
+    $data = $rc === 0 ? json_decode($output, true) : null;
+    if (is_array($data)) {
+        $result = ['ok' => true] + $data;
+    } else {
+        $result = ['ok' => false, 'error' => $output !== '' ? $output : 'Could not read the layout'];
     }
 } else { // save
     [$output, $rc] = motd_run("--check-config -c $t");
