@@ -144,6 +144,24 @@ zfs:
   scrub_warn_days: 35
 ```
 
+### Disks
+
+Shows the temperature and health of each disk, including pools and unassigned disks, mounted or not, but without the Unraid boot flash drive (opt-in, add `disks` to `display`). motd reads the data Unraid has already collected, so it does not wake disks that are spun down. Temperature limits and SMART rules are the ones set in Unraid. NVMe drives are also checked for wear, low spare and media errors. With `warnings_only` (the global default) only disks with a problem are listed. See the [configuration reference](CONFIGURATION.md#disks) for details.
+
+- `warn` / `crit` temperature in °C for all disks, default 0 (use the limits set in Unraid)
+- `wear_warn` / `wear_crit` used endurance of NVMe drives in percent, default 90 / 100
+- `show_unassigned` include disks outside the array and pools, default true
+- `ignore` list of disk names, devices or identifications that are never shown
+
+```yaml
+global:
+  display:
+    - [sysinfo]
+    - [docker, disks]
+disks:
+  warnings_only: false
+```
+
 ### Updates
 
 Shows pending updates for Unraid OS, plugins and Docker containers (opt-in, add `updates` to `display`). motd never goes online: it reads the results of Unraid's own update checks (**Tools → Update OS**, **Plugins** and **Docker → Check for Updates**, plus the update check of the Compose Manager Plus plugin if installed), so it shows the state of the last check. Any pending update makes the module a Warning. A part without check results is left out, and "Not checked" is shown when there are none at all. See the [configuration reference](CONFIGURATION.md#updates) for details.

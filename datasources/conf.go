@@ -11,6 +11,7 @@ type Conf struct {
 	UPS           ConfUPS           `yaml:"ups"`
 	GPU           ConfGPU           `yaml:"gpu"`
 	ZFS           ConfZFS           `yaml:"zfs"`
+	Disks         ConfDisks         `yaml:"disks"`
 	Updates       ConfUpdates       `yaml:"updates"`
 	Notifications ConfNotifications `yaml:"notifications"`
 	SSH           ConfSSH           `yaml:"ssh"`
@@ -44,6 +45,7 @@ func (c *Conf) Init() {
 	c.UPS.Init()
 	c.GPU.Init()
 	c.ZFS.Init()
+	c.Disks.Init()
 	c.Updates.Init()
 	c.Notifications.Init()
 	c.SSH.Init()

@@ -9,9 +9,7 @@
 | Feature | Data source | What it shows / warns on |
 |---|---|---|
 | **Array status** | `/var/local/emhttp/var.ini`, `disks.ini`, `/boot/config/parity-checks.log` | Array started or stopped; disabled or emulated disks; disks with read errors; parity check or rebuild progress and estimated finish; age and result of the last parity check |
-| **Disk temperatures** | `disks.ini` (doesn't wake spun-down disks) | Per-disk temperature with warn/crit thresholds; spun-down state |
 | **Mover / cache pool** | Mover status, cache pool usage | Whether the mover is running; warns when the cache will overflow before the next mover run |
-| **Disk health** | `smartctl` (skips spun-down disks) | SMART status, NVMe wear, reallocated and pending sectors; could share a module with disk temperatures |
 | **Kernel problems** | Kernel log | Out-of-memory kills, I/O errors and hardware errors since boot |
 
 ## Extensions to existing modules
