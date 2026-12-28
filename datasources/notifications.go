@@ -342,13 +342,17 @@ func wrapThirdColumn(outputTable table.Writer, firstWidth, secondWidth int, tabl
 		return
 	}
 
-	overhead := notifyPlainOverhead
-	if tableConf.GetBorder() {
-		overhead = notifyBorderOverhead
-	}
-
 	outputTable.SetColumnConfigs([]table.ColumnConfig{
 		{Number: 1, Align: text.AlignRight},
-		{Number: 3, WidthMax: max(width-firstWidth-secondWidth-overhead, notifyMinSubject), WidthMaxEnforcer: text.WrapSoft},
+		{Number: 3, WidthMax: max(width-firstWidth-secondWidth-threeColumnOverhead(tableConf), notifyMinSubject), WidthMaxEnforcer: text.WrapSoft},
 	})
+}
+
+// threeColumnOverhead returns the characters a row of three cells takes besides their content
+func threeColumnOverhead(tableConf TableConfig) int {
+	if tableConf.GetBorder() {
+		return notifyBorderOverhead
+	}
+
+	return notifyPlainOverhead
 }

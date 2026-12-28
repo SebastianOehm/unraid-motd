@@ -13,6 +13,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/jedib0t/go-pretty/v6/table"
 	"github.com/jedib0t/go-pretty/v6/text"
 	log "github.com/sirupsen/logrus"
 	"gopkg.in/ini.v1"
@@ -29,6 +30,11 @@ const (
 	disksKelvin = 273
 	// smartMinFields is the number of columns of the SMART attribute table
 	smartMinFields = 10
+
+	// diskMinHealth and diskMinLabel are the widths kept for the health and the
+	// label in a narrow table as long as both fit, "(acknowledged)" needs the first one
+	diskMinHealth = 14
+	diskMinLabel  = 10
 
 	disksDefaultWearWarn = 90
 	disksDefaultWearCrit = 100
@@ -669,6 +675,32 @@ func colorDiskCell(level int, cell string) string {
 	return colorBySeverity(level, cell)
 }
 
+// wrapDiskColumns wraps the health to the table width. When a long model name
+// would leave too little space for the health, the labels are wrapped as well.
+func wrapDiskColumns(outputTable table.Writer, labelWidth, tempWidth int, conf *ConfDisks) {
+	if conf.GetTableWidth() <= 0 {
+		return
+	}
+
+	space := conf.GetTableWidth() - threeColumnOverhead(conf) - tempWidth
+	labelMax := space - diskMinHealth
+	if labelMax < diskMinLabel {
+		// Too narrow for both, share what is left
+		labelMax = max(min(diskMinLabel, space/2), 1)
+	}
+
+	label := table.ColumnConfig{Number: 1, Align: text.AlignRight}
+	if labelWidth > labelMax {
+		labelWidth = labelMax
+		label.WidthMax = labelMax
+		label.WidthMaxEnforcer = text.WrapSoft
+	}
+	outputTable.SetColumnConfigs([]table.ColumnConfig{
+		label,
+		{Number: 3, WidthMax: max(space-labelWidth, 1), WidthMaxEnforcer: text.WrapSoft},
+	})
+}
+
 // formatDisks renders the disk table. The title reflects the worst disk.
 func formatDisks(rows []diskRow, conf *ConfDisks) string {
 	outputTable := GetTableWriter(conf)
@@ -688,7 +720,7 @@ func formatDisks(rows []diskRow, conf *ConfDisks) string {
 			row.label, colorDiskCell(row.tempLevel, row.temp), colorDiskCell(row.healthLevel, row.health),
 		})
 	}
-	wrapThirdColumn(outputTable, labelWidth, tempWidth, conf)
+	wrapDiskColumns(outputTable, labelWidth, tempWidth, conf)
 
 	return RenderTable(outputTable, "Disks: "+colorBySeverity(worst, [...]string{"OK", "Warning", "Critical"}[worst]))
 }

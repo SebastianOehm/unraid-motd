@@ -573,6 +573,40 @@ func TestFormatDisks(t *testing.T) {
 	}
 }
 
+func TestFormatDisksNarrow(t *testing.T) {
+	const health = "healthy, udma crc error count: 12 (acknowledged)"
+	tables := map[string][]diskRow{
+		"long labels": {
+			{"SanDisk SDSSDA120G (sdc)", "37°C", diskOK, health, diskOK},
+			{"Samsung SSD 870 EVO 1TB (sdaa)", diskAsleep, diskOK, "healthy", diskOK},
+		},
+		"short label":        {{"ssd (sdb)", "37°C", diskOK, health, diskOK}},
+		"short label asleep": {{"ssd (sdb)", diskAsleep, diskOK, health, diskOK}},
+	}
+	fixture := newDiskFixture(t)
+	for name, rows := range tables {
+		for _, border := range []bool{true, false} {
+			// Width 0 sizes the table to its content
+			for width := range 81 {
+				if width > 0 && width < 20 {
+					continue
+				}
+				fixture.conf.FixedTableWidth = &width
+				fixture.conf.Border = &border
+				out := formatDisks(rows, &fixture.conf)
+				// The table writer marks cut off rows with this character
+				if strings.Contains(out, "≈") {
+					t.Errorf("%s, width %d, border %v is cut off:\n%s", name, width, border, out)
+				}
+				// Words are only split when there is no other way
+				if (width == 0 || width >= 40) && !strings.Contains(out, "(acknowledged)") {
+					t.Errorf("%s, width %d, border %v splits words:\n%s", name, width, border, out)
+				}
+			}
+		}
+	}
+}
+
 func TestDisksJSON(t *testing.T) {
 	fixture := newDiskFixture(t)
 	useJSONMode(t)
