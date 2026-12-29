@@ -26,6 +26,11 @@ if (is_file($motdCfg)) {
 #motd-status { margin-left:10px; }
 #motd-status.ok { color:#4c8c2b; }
 #motd-status.err { color:#c0392b; white-space:pre-wrap; }
+#motd-warnings { color:#b36b00; }
+#motd-warnings[hidden] { display:none; }
+#motd-warnings svg { width:16px; height:16px; margin-right:6px; vertical-align:-2px; }
+#motd-warnings ul { margin:4px 0 0 0; padding-left:20px; }
+#motd-warnings li { overflow-wrap:anywhere; }
 #motd-preview { display:none; background:#1e1e1e; color:#d4d4d4; font-family:monospace; padding:10px; margin-top:15px; overflow-x:auto; white-space:pre; }
 #motd-form { margin-bottom:15px; }
 #motd-form[hidden], #motd-form-error[hidden] { display:none; }
@@ -81,6 +86,7 @@ if (is_file($motdCfg)) {
   <input type="button" id="motd-btn-defaults" value="Load defaults">
   <span id="motd-status"></span>
 </p>
+<div id="motd-warnings" role="status" hidden><svg viewBox="0 0 16 16" aria-hidden="true"><path fill="currentColor" fill-rule="evenodd" d="M8 1 15.5 15H.5zM7.2 6h1.6v4.8H7.2zM7.2 11.9h1.6v1.6H7.2z"/></svg>Warnings:<ul></ul></div>
 <pre id="motd-preview"></pre>
 
 <script>
@@ -173,6 +179,14 @@ function ansiToHtml(str) {
   // synced is the text the form was read from, pending counts form changes that are not in the editor yet.
   var form = {modules: [], display: null, synced: null, pending: 0, failures: 0, drag: null};
 
+  // Possible mistakes in the editor text. Below the buttons: the list changes when Save is clicked right
+  // after an edit, above them it would move the button away under the mouse.
+  function showWarnings(list) {
+    list = list || [];
+    $('#motd-warnings').prop('hidden', !list.length).find('ul').empty()
+      .append(list.map(function (text) { return $('<li>').text(text); }));
+  }
+
   function syncForm() {
     if (readError) return;
     form.synced = null;
@@ -182,6 +196,7 @@ function ansiToHtml(str) {
         form.synced = text;
         form.display = res.ok ? res.display : null;
         if (res.ok) form.modules = res.modules;
+        showWarnings(res.warnings);
         $('#motd-form').prop('hidden', !res.ok);
         $('#motd-form-error').prop('hidden', res.ok)
           .text(res.ok ? '' : 'The module form is not available: ' + (res.error || 'unknown error'));
@@ -212,6 +227,7 @@ function ansiToHtml(str) {
         if (res.ok && $config.val() === text) {
           $config.val(res.config);
           form.synced = $config.val();
+          showWarnings(res.warnings);
           if (!form.pending && JSON.stringify(res.display) !== JSON.stringify(form.display)) {
             form.display = res.display;
             renderForm();

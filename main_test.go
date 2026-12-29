@@ -154,17 +154,21 @@ func TestValidateConfigFile(t *testing.T) {
 		return path
 	}
 
-	if err := validateConfigFile(filepath.Join(dir, "missing.yaml")); err == nil {
+	if _, err := validateConfigFile(filepath.Join(dir, "missing.yaml")); err == nil {
 		t.Error("missing file passed")
 	}
-	if err := validateConfigFile(write("bad.yaml", "global: [")); err == nil {
+	if _, err := validateConfigFile(write("bad.yaml", "global: [")); err == nil {
 		t.Error("invalid YAML passed")
 	}
-	if err := validateConfigFile(write("pad.yaml", "global:\n  padding: -1\n")); err == nil {
+	if _, err := validateConfigFile(write("pad.yaml", "global:\n  padding: -1\n")); err == nil {
 		t.Error("negative padding passed")
 	}
-	if err := validateConfigFile(write("ok.yaml", "global:\n  padding: 2\n")); err != nil {
-		t.Errorf("valid config: %v", err)
+	if warnings, err := validateConfigFile(write("ok.yaml", "global:\n  padding: 2\n")); err != nil || len(warnings) != 0 {
+		t.Errorf("valid config: %v, %q", err, warnings)
+	}
+	// Unknown keys are no error, existing configs keep working
+	if warnings, err := validateConfigFile(write("typo.yaml", "global:\n  paddin: 2\n")); err != nil || len(warnings) != 1 {
+		t.Errorf("config with a typo: %v, %q", err, warnings)
 	}
 }
 
@@ -187,7 +191,7 @@ func TestBuildLayout(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if out.Config != nil || len(out.Display) != 1 || len(out.Modules) == 0 {
+	if out.Config != nil || len(out.Display) != 1 || len(out.Modules) == 0 || out.Warnings != nil {
 		t.Errorf("unexpected layout: %+v", out)
 	}
 
@@ -200,6 +204,12 @@ func TestBuildLayout(t *testing.T) {
 	}
 	if got, _ := os.ReadFile(path); string(got) != text {
 		t.Errorf("the file was changed: %q", got)
+	}
+
+	// The warnings belong to the returned text, not to the file
+	out, err = buildLayout(path, `[["cpu","foo"]]`)
+	if err != nil || len(out.Warnings) != 1 || !strings.Contains(out.Warnings[0], "foo") {
+		t.Errorf("unknown module: %q, %v", out.Warnings, err)
 	}
 
 	for _, layout := range []string{"null", "{}", `["cpu"]`, `[[1]]`, "x"} {

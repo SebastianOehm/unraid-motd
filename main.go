@@ -314,36 +314,45 @@ func setOutputMode() {
 	}
 }
 
-// checkConfig validates the config file, exiting with code 1 on error.
+// checkConfig validates the config file, exiting with code 1 on error. Warnings do not change the exit code.
 func checkConfig() {
-	if err := validateConfigFile(args.ConfigFile); err != nil {
+	warnings, err := validateConfigFile(args.ConfigFile)
+	if err != nil {
 		_, _ = fmt.Fprintln(os.Stderr, err)
 		os.Exit(1)
+	}
+	for _, warning := range warnings {
+		_, _ = fmt.Fprintln(os.Stderr, "Warning: "+warning)
 	}
 	fmt.Println("OK")
 }
 
-// validateConfigFile reports a missing or unparsable config file and values motd cannot use
-func validateConfigFile(path string) error {
+// validateConfigFile reports a missing or unparsable config file and values motd cannot use. The warnings list
+// unknown keys and module names, which motd ignores, repeated keys and empty
+// sections.
+func validateConfigFile(path string) (warnings []string, err error) {
 	// A missing file is fine for a normal run (defaults apply), but not when asked to check it
-	if _, err := os.Stat(path); err != nil {
-		return fmt.Errorf("config file: %w", err)
+	raw, err := os.ReadFile(path)
+	if err != nil {
+		return nil, fmt.Errorf("config file: %w", err)
 	}
 	conf, err := datasources.NewConfFromFile(path, false)
 	if err != nil {
-		return err //nolint:wrapcheck // the error already names the file
+		return nil, err //nolint:wrapcheck // the error already names the file
 	}
 	if conf.ColPad < 0 {
-		return fmt.Errorf("%w, got %d", errNegativePadding, conf.ColPad)
+		return nil, fmt.Errorf("%w, got %d", errNegativePadding, conf.ColPad)
 	}
 
-	return nil
+	return datasources.CheckConfig(string(raw)), nil
 }
 
 // layoutOutput is the document printed by --layout and --set-layout
 type layoutOutput struct {
 	Modules []datasources.LayoutModule `json:"modules"`
 	Display [][]string                 `json:"display"`
+	// Warnings lists possible mistakes in the config, see datasources.CheckConfig
+	Warnings []string `json:"warnings,omitempty"`
 	// Config is the new file content, only for --set-layout
 	Config          *string `json:"config,omitempty"`
 	CommentsRemoved bool    `json:"comments_removed,omitempty"`
@@ -373,8 +382,12 @@ func buildLayout(path, newLayout string) (out layoutOutput, err error) {
 	}
 	out.Modules = datasources.LayoutModules()
 	out.Display, err = datasources.ParseLayout(text)
+	if err != nil {
+		return out, err //nolint:wrapcheck // the message is shown on the settings page as it is
+	}
+	out.Warnings = datasources.CheckConfig(text)
 
-	return out, err //nolint:wrapcheck // the message is shown on the settings page as it is
+	return out, nil
 }
 
 // printLayout prints the result of buildLayout as JSON, exiting with code 1 on error
