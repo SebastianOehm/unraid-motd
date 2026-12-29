@@ -24,4 +24,3 @@
 | Feature | Idea |
 |---|---|
 | **Notify via cron** | Optionally send motd warnings as Unraid notifications |
-| **Stricter config check** | Warn about unknown keys and unknown module names in `display` in `--check-config` and on the settings page; existing configs keep working |
