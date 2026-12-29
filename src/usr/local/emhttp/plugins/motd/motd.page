@@ -179,7 +179,7 @@ function ansiToHtml(str) {
   // synced is the text the form was read from, pending counts form changes that are not in the editor yet.
   var form = {modules: [], display: null, synced: null, pending: 0, failures: 0, drag: null};
 
-  // Unknown or repeated keys in the editor text. Below the buttons: the list changes when Save is clicked right
+  // Possible mistakes in the editor text. Below the buttons: the list changes when Save is clicked right
   // after an edit, above them it would move the button away under the mouse.
   function showWarnings(list) {
     list = list || [];

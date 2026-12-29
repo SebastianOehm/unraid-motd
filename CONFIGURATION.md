@@ -23,7 +23,13 @@ Warning: line 12: "network" is already set in line 3, later values override earl
 
 Two sections with the same name are read one after the other. An option set in both has the value from the last one, and an option set only in the first one keeps its value. It is best to combine them into one section.
 
-A section name with nothing below it, for example `network:` with all options commented out, does not use the defaults of that section: its options are set to off, 0 or empty. In a module section, the [options available in every module](#options-available-in-every-module) follow the `global` value instead, even where the module has a default of its own. This causes no warning. Remove the section name as well to get the defaults.
+A section name with nothing below it, for example `network:` with all options commented out, does not use the defaults of that section: its options are set to off, 0 or empty. In a module section, the [options available in every module](#options-available-in-every-module) follow the `global` value instead, even where the module has a default of its own. If options lose their default this way, the warning lists them:
+
+```
+Warning: line 3: "network" is empty, these options lose their default: show_ipv4
+```
+
+Remove the section name as well to get the defaults.
 
 A configuration with warnings still works, and the MOTD at login does not show them. An unknown key whose value has a YAML anchor (`x-common: &common`) is not reported, even if the anchor is not used. Other mistakes in values cause no warning, for example the name of a service that does not exist. Run `motd --dump-config` to see the configuration as it is actually applied, including all defaults.
 
@@ -203,7 +209,7 @@ The table is hidden while the YAML is invalid. Sometimes the layout cannot be re
 
 ### Warnings on the settings page
 
-Unknown keys and module names and repeated keys are listed below the buttons under **Settings → MOTD**. The list belongs to the YAML in the editor, saved or not. It is updated when the page opens, when you leave the editor after a change, when you change the module table and with **Load defaults**. **Preview** and **Save** work with warnings too. While the YAML cannot be parsed, the list is hidden and the error is shown in place of the module table.
+Unknown keys and module names, repeated keys and empty sections are listed below the buttons under **Settings → MOTD**. The list belongs to the YAML in the editor, saved or not. It is updated when the page opens, when you leave the editor after a change, when you change the module table and with **Load defaults**. **Preview** and **Save** work with warnings too. While the YAML cannot be parsed, the list is hidden and the error is shown in place of the module table.
 
 ## Options available in every module
 
@@ -601,8 +607,8 @@ system-drives:
 | --- | --- | --- |
 | `-c`, `--config <file>` | `CONFIG_FILE` | Config file to read. Default `/boot/config/plugins/motd/config.yaml`. |
 | `--dump-config` | | Print the applied configuration (file plus defaults) as YAML and exit. |
-| `--check-config` | | Validate the config file and exit. Prints `OK`, or the error with exit code 1: a missing file, a YAML error or a negative `padding`. Unknown keys and module names and repeated keys are printed as warnings to stderr, the exit code stays 0. |
-| `--layout` | | Print all module names with their titles and the layout (`display`) that applies for the config file, without empty rows, as JSON and exit (used by the settings page). Unknown keys and module names and repeated keys are listed in `warnings`, which is left out when there are none. |
+| `--check-config` | | Validate the config file and exit. Prints `OK`, or the error with exit code 1: a missing file, a YAML error or a negative `padding`. Unknown keys and module names, repeated keys and empty sections are printed as warnings to stderr, the exit code stays 0. |
+| `--layout` | | Print all module names with their titles and the layout (`display`) that applies for the config file, without empty rows, as JSON and exit (used by the settings page). Unknown keys and module names, repeated keys and empty sections are listed in `warnings`, which is left out when there are none. |
 | `--set-layout <json>` | | Print the same JSON with the text of the config file changed to a new layout in `config`, and exit (used by the settings page). The layout is a JSON list of rows, for example `'[["sysinfo"],["docker","cpu"]]'`. The file itself is not changed. |
 | `--preview` | | Render the output even when not running in a terminal (used by the settings page). |
 | `--width <n>` | | Width used for `--preview`, and for `--no-color` when not attached to a terminal. Default 80. In all other cases the terminal width is used. |

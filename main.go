@@ -328,7 +328,8 @@ func checkConfig() {
 }
 
 // validateConfigFile reports a missing or unparsable config file and values motd cannot use. The warnings list
-// unknown keys and module names, which motd ignores, and repeated keys.
+// unknown keys and module names, which motd ignores, repeated keys and empty
+// sections.
 func validateConfigFile(path string) (warnings []string, err error) {
 	// A missing file is fine for a normal run (defaults apply), but not when asked to check it
 	raw, err := os.ReadFile(path)
@@ -350,7 +351,7 @@ func validateConfigFile(path string) (warnings []string, err error) {
 type layoutOutput struct {
 	Modules []datasources.LayoutModule `json:"modules"`
 	Display [][]string                 `json:"display"`
-	// Warnings lists unknown and repeated keys and unknown module names, see datasources.CheckConfig
+	// Warnings lists possible mistakes in the config, see datasources.CheckConfig
 	Warnings []string `json:"warnings,omitempty"`
 	// Config is the new file content, only for --set-layout
 	Config          *string `json:"config,omitempty"`

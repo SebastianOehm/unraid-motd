@@ -14,19 +14,22 @@ import (
 const maxTypoDistance = 2
 
 // CheckConfig returns a warning for every key and module name in the config text that motd does not know and
-// therefore ignores, and for every known key that is repeated in the same section. The text must already be valid for motd, see NewConfFromFile. The keys come from the yaml tags
+// therefore ignores, for every known key that is repeated in the same section and for sections without content that
+// lose their defaults. The text must already be valid for motd, see NewConfFromFile. The keys come from the yaml tags
 // of Conf, new options are known without changes here.
 func CheckConfig(text string) []string {
 	var doc yamlv3.Node
 	if err := yamlv3.Unmarshal([]byte(text), &doc); err != nil {
 		// The config itself is read by yaml.v2, do not report it as clean when only this parser rejects it
-		return []string{fmt.Sprintf("could not check for unknown or repeated keys: %v", err)}
+		return []string{fmt.Sprintf("could not check for unknown keys and other mistakes: %v", err)}
 	}
 	if len(doc.Content) == 0 {
 		return nil
 	}
+	var defaults Conf
+	defaults.Init()
 	check := configCheck{}
-	check.mapping(doc.Content[0], reflect.TypeOf(Conf{}), "")
+	check.mapping(doc.Content[0], reflect.ValueOf(defaults), "")
 
 	return check.result()
 }
@@ -77,18 +80,37 @@ func (c *configCheck) repeated(name string, line int, section string, firstLine 
 	c.warnings = append(c.warnings, configWarning{line: line, text: text})
 }
 
-// mapping checks the keys of a node that is read into the struct type target
-func (c *configCheck) mapping(node *yamlv3.Node, target reflect.Type, section string) {
+// emptySection adds a warning when a section name has nothing below it. The parser then sets all its options to their
+// zero values, only those with another default are listed.
+func (c *configCheck) emptySection(name string, line int, defaults reflect.Value) {
+	fields := yamlFields(defaults)
+	var lost []string
+	for _, option := range sortedKeys(fields) {
+		value := fields[option]
+		if value.IsZero() || (value.Kind() == reflect.Slice && value.Len() == 0) {
+			continue
+		}
+		lost = append(lost, option)
+	}
+	if len(lost) == 0 {
+		return
+	}
+	text := fmt.Sprintf("%q is empty, these options lose their default: %s", name, strings.Join(lost, ", "))
+	c.warnings = append(c.warnings, configWarning{line: line, text: text})
+}
+
+// mapping checks the keys of a node that is read into a struct with the given defaults
+func (c *configCheck) mapping(node *yamlv3.Node, defaults reflect.Value, section string) {
 	node = resolveAlias(node)
 	if node.Kind != yamlv3.MappingNode {
 		return
 	}
-	fields := yamlFields(target)
+	fields := yamlFields(defaults)
 	firstLines := make(map[string]int)
 	for index := 0; index+1 < len(node.Content); index += 2 {
 		key, value := resolveAlias(node.Content[index]), node.Content[index+1]
 		if key.ShortTag() == "!!merge" {
-			c.merge(value, target, section)
+			c.merge(value, defaults, section)
 
 			continue
 		}
@@ -105,6 +127,8 @@ func (c *configCheck) mapping(node *yamlv3.Node, target reflect.Type, section st
 			c.unknown(key, "key", section, sortedKeys(fields))
 		case section == "global" && key.Value == "display":
 			c.display(value)
+		case field.Kind() == reflect.Struct && isNull(resolveAlias(value)):
+			c.emptySection(key.Value, node.Content[index].Line, field)
 		case field.Kind() == reflect.Struct:
 			c.mapping(value, field, key.Value)
 		}
@@ -112,15 +136,15 @@ func (c *configCheck) mapping(node *yamlv3.Node, target reflect.Type, section st
 }
 
 // merge checks the value of a "<<" key: a mapping or a list of mappings
-func (c *configCheck) merge(node *yamlv3.Node, target reflect.Type, section string) {
+func (c *configCheck) merge(node *yamlv3.Node, defaults reflect.Value, section string) {
 	node = resolveAlias(node)
 	if node.Kind != yamlv3.SequenceNode {
-		c.mapping(node, target, section)
+		c.mapping(node, defaults, section)
 
 		return
 	}
 	for _, item := range node.Content {
-		c.mapping(item, target, section)
+		c.mapping(item, defaults, section)
 	}
 }
 
@@ -144,24 +168,24 @@ func resolveAlias(node *yamlv3.Node) *yamlv3.Node {
 	return node
 }
 
-// yamlFields returns the YAML keys of a struct type and the types of their values, including inlined structs
-func yamlFields(target reflect.Type) map[string]reflect.Type {
-	fields := make(map[string]reflect.Type)
+// yamlFields returns the values of a struct by their YAML keys, including inlined structs
+func yamlFields(target reflect.Value) map[string]reflect.Value {
+	fields := make(map[string]reflect.Value)
 	for index := range target.NumField() {
-		field := target.Field(index)
+		field := target.Type().Field(index)
 		if !field.IsExported() {
 			continue
 		}
 		name, options, _ := strings.Cut(field.Tag.Get("yaml"), ",")
 		if slices.Contains(strings.Split(options, ","), "inline") {
-			maps.Copy(fields, yamlFields(field.Type))
+			maps.Copy(fields, yamlFields(target.Field(index)))
 
 			continue
 		}
 		if name == "" {
 			name = strings.ToLower(field.Name)
 		}
-		fields[name] = field.Type
+		fields[name] = target.Field(index)
 	}
 
 	return fields

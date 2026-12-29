@@ -26,10 +26,10 @@ The configuration can also be edited in the webGUI under **Settings → MOTD**. 
 - **YAML configuration** is the full configuration. The module table follows your edits when you leave the editor.
 - **Preview** renders the current editor content as it would appear at login, without saving it.
 - **Save** validates the YAML and writes it to `/boot/config/plugins/motd/config.yaml`. Invalid YAML is rejected with the parser error, and the existing file is left unchanged.
-- **Warnings** below the buttons list unknown keys and module names, for example a typo, which have no effect, and keys that are set more than once. They do not prevent saving.
+- **Warnings** below the buttons list unknown keys and module names, for example a typo, which have no effect, keys that are set more than once, and empty sections that lose their defaults. They do not prevent saving.
 - **Load defaults** replaces the editor content with the default configuration (not saved until you click **Save**).
 
-The same checks are available on the command line: `motd --check-config -c <file>` validates a file and warns about unknown keys and module names and repeated keys, and `motd --preview --width 100 -c <file>` renders it without a terminal. `motd --no-color` prints the output without colors, also from scripts or cron, and `motd --json` prints the module results as [JSON](CONFIGURATION.md#json-output), for example for Home Assistant. All command-line options are listed in the [configuration reference](CONFIGURATION.md#command-line-options).
+The same checks are available on the command line: `motd --check-config -c <file>` validates a file and warns about unknown keys and module names, repeated keys and empty sections, and `motd --preview --width 100 -c <file>` renders it without a terminal. `motd --no-color` prints the output without colors, also from scripts or cron, and `motd --json` prints the module results as [JSON](CONFIGURATION.md#json-output), for example for Home Assistant. All command-line options are listed in the [configuration reference](CONFIGURATION.md#command-line-options).
 
 ### Global
 

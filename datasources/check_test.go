@@ -1,6 +1,7 @@
 package datasources
 
 import (
+	"reflect"
 	"slices"
 	"strings"
 	"testing"
@@ -20,7 +21,7 @@ func TestCheckConfigClean(t *testing.T) {
 		"empty":         "",
 		"comments only": "# nothing\n",
 		"null":          "~\n",
-		"empty section": "global:\ndocker:\n",
+		"empty section": "vms:\n",
 		"empty display": "global:\n  display: []\n",
 		"null row":      "global:\n  display:\n    -\n    - [cpu]\n",
 		"quoted":        "\"docker\":\n  'ignore': [a]\n",
@@ -126,6 +127,41 @@ func TestCheckConfigWarnings(t *testing.T) {
 	}
 }
 
+// An empty section is only reported when motd really drops a default
+func TestCheckConfigEmptySections(t *testing.T) {
+	tests := map[string][]string{
+		"network:\n": {`line 1: "network" is empty, these options lose their default: show_ipv4`},
+		"cpu:\n  # warn: 1\nnetwork: ~\n": {
+			`line 1: "cpu" is empty, these options lose their default: crit, warn`,
+			`line 3: "network" is empty, these options lose their default: show_ipv4`,
+		},
+		"cpu:\r\n":         {`line 1: "cpu" is empty, these options lose their default: crit, warn`},
+		"network: {}\n":    nil,
+		"x: &a\ngpu: *a\n": {`line 2: "gpu" is empty, these options lose their default: crit, show_processes, warn`},
+		"system-drives:\n": {`line 1: "system-drives" is empty, these options lose their default: crit, warn, warnings_only`},
+	}
+	for text, want := range tests {
+		if got := CheckConfig(text); !slices.Equal(got, want) {
+			t.Errorf("%q:\ngot  %q\nwant %q", text, got, want)
+		}
+	}
+
+	var defaults Conf
+	defaults.Init()
+	for name := range yamlFields(reflect.ValueOf(defaults)) {
+		conf, err := parseConf(name + ":\n")
+		if err != nil {
+			t.Fatal(err)
+		}
+		before, _ := yaml.Marshal(&defaults)
+		after, _ := yaml.Marshal(&conf)
+		changed := string(before) != string(after)
+		if got := CheckConfig(name + ":\n"); (len(got) == 1) != changed {
+			t.Errorf("%s: config changed: %v, warnings %q", name, changed, got)
+		}
+	}
+}
+
 // The parser motd uses must treat repeated keys the way the warning says
 func TestRepeatedKeysOverride(t *testing.T) {
 	conf, err := parseConf("network:\n  show_ipv6: true\n  show_ipv4: true\nnetwork:\n  show_ipv6: false\n")
@@ -144,7 +180,7 @@ func TestRepeatedKeysOverride(t *testing.T) {
 
 func TestCheckConfigUnreadable(t *testing.T) {
 	got := CheckConfig("global: [")
-	if len(got) != 1 || !strings.HasPrefix(got[0], "could not check for unknown or repeated keys") {
+	if len(got) != 1 || !strings.HasPrefix(got[0], "could not check for unknown keys and other mistakes") {
 		t.Errorf("got %q", got)
 	}
 }
